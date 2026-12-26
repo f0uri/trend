@@ -1,7 +1,26 @@
 # Before anything is delivered
 
 Every item is pass or fail. One fail means no delivery and no link to him. Check the artefact, not
-the source: a string in `values-ar/` is not a string on his phone.
+the source: a string in a `values-ar/` folder is not a string on his phone.
+
+## The rule this file exists for
+
+**The last solution we reached in an app is the one we work with.** Nothing below is a question to
+rediscover; each row is a problem already solved in one of his apps, and the default is to do it
+that way again.
+
+| Problem | The solution we already proved | From |
+| --- | --- | --- |
+| A source that refuses the connection or puts up a challenge | Hidden WebView clears the challenge and takes the cookies, before the first API call, then the cookies ride on every call | Sukun Anime |
+| Saving a video | Movies under the app's own folder, MediaStore entry so it appears in the gallery, real progress | Nazla |
+| Every user-visible string | Arabic is the default resource set, English the only other one, app name Arabic on an Arabic phone | his rule, twice |
+| The tap | The exact `click.wav`, the light haptic, no ripple, on every control | Nazla |
+| Updates | GitHub Releases, versionCode compared, certificate verified before install | Nazla |
+| YouTube extraction, if it comes up | mweb for the SABR session, PoToken minted in a WebView, one resolver instance not two, last-byte probe not first-byte, 403 means refused not expired | Mochi, Nazla |
+| The toolchain | One group from his build checklist, never mixed | his build checklist |
+
+A problem that is not on this table is new. Say so in the delivery note as new, rather than letting
+it look like something we already knew.
 
 ## 1. Language
 
@@ -51,4 +70,5 @@ the source: a string in `values-ar/` is not a string on his phone.
 
 - [ ] The APK is signed with the app's own key, and the certificate matches the one in the secrets.
 - [ ] The package name is the app's own and no string of an older app survives in the dex.
+- [ ] Which rows of the table above this build actually relies on, and that they are in place.
 - [ ] What only his phone can prove is listed as such, in the delivery note.
