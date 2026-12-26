@@ -1,0 +1,123 @@
+
+Welcome to Gradle 8.11.1!
+
+Here are the highlights of this release:
+ - Parallel load and store for Configuration Cache
+ - Java compilation errors at the end of the build output
+ - Consolidated report for warnings and deprecations
+
+For more details see https://docs.gradle.org/8.11.1/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.11.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :app
+w: file:///home/runner/work/trend/trend/app/build.gradle.kts:17:9: 'resourceConfigurations: MutableSet<String>' is deprecated. Support for resource configurations will be removed. For language resource configurations in applications, use androidResources.localeFilters.
+
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:mergeReleaseNativeLibs
+> Task :app:checkReleaseDuplicateClasses
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so.
+
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:javaPreCompileRelease
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseManifestForPackage
+> Task :app:mergeExtDexRelease
+> Task :app:mergeReleaseArtProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:processReleaseResources
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:extractProguardFiles
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:optimizeReleaseResources
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+
+> Task :app:compileReleaseKotlin FAILED
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:62:22 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:65:35 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:66:32 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:87:17 Argument type mismatch: actual type is 'R?', but 'K?' was expected.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:87:49 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:88:39 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:88:45 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:91:46 Unresolved reference 'read'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:105:22 Argument type mismatch: actual type is 'kotlin.Nothing', but 'K' was expected.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:117:36 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:117:36 Not enough information to infer type argument for 'R'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:118:35 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:118:35 Not enough information to infer type argument for 'R'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:118:41 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/download/DownloadService.kt:121:42 Unresolved reference 'read'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:24:39 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:27:24 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:27:67 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:27:73 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:28:27 Unresolved reference 'isSuccessful'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:29:22 Unresolved reference 'body'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:32:28 Unresolved reference 'optString'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:33:32 Unresolved reference 'optString'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:34:31 Unresolved reference 'optJSONArray'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:37:42 Unresolved reference 'length'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:38:36 Unresolved reference 'optJSONObject'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:47:39 Unresolved reference 'it'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:89:81 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:90:13 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:90:56 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:90:62 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:91:27 Unresolved reference 'isSuccessful'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:92:22 Unresolved reference 'body'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:92:42 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/ota/Ota.kt:92:48 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:23:40 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:24:43 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:26:17 Unresolved reference 'Net'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:26:64 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:26:70 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:27:41 Unresolved reference 'body'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:28:35 Unresolved reference 'isSuccessful'.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:29:39 Cannot infer type for this parameter. Please specify it explicitly.
+e: file:///home/runner/work/trend/trend/app/src/main/java/com/trend/app/util/Share.kt:29:45 Cannot infer type for this parameter. Please specify it explicitly.
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798296002541.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:compileReleaseKotlin'.
+> A failure occurred while executing org.jetbrains.kotlin.compilerRunner.GradleCompilerRunnerWithWorkers$GradleKotlinCompilerWorkAction
+   > Compilation error. See log for more details
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 1m 50s
+36 actionable tasks: 36 executed
