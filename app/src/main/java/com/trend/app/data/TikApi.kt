@@ -55,12 +55,15 @@ class TikApi(private val client: OkHttpClient) {
         withContext(Dispatchers.IO) {
             val url = ENDPOINT + "?keywords=" + URLEncoder.encode("#" + tag, "UTF-8") +
                 "&count=" + count + "&cursor=" + cursor
-            val request = Request.Builder()
+            val builder = Request.Builder()
                 .url(url)
                 .header("User-Agent", Net.UA)
                 .header("Referer", Net.WEB)
                 .header("Accept", "application/json")
-                .build()
+            // The clearance a WebView earned, if there is one. Without it Cloudflare answers with
+            // its challenge page instead of JSON on the networks that gate this backend.
+            Clearance.cookies()?.let { builder.header("Cookie", it) }
+            val request = builder.build()
             try {
                 client.newCall(request).execute().use { response ->
                     val body = response.body?.string().orEmpty()
