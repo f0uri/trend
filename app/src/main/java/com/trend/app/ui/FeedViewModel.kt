@@ -11,7 +11,13 @@ import com.trend.app.data.Reel
 import com.trend.app.data.TikApi
 import com.trend.app.data.TikPage
 import com.trend.app.data.Trouble
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 
 sealed interface LoadState {
     data object Loading : LoadState
@@ -21,11 +27,20 @@ sealed interface LoadState {
 }
 
 /**
- * One feed: Arabic TikTok through tikwm, hashtag by hashtag, three pages per hashtag before moving
- * on so the feed is never a single tag for ever. The source never runs out, so nothing here is
- * "exhausted"; it only fails, and a failure is a named state rather than an empty list.
+ * One feed: Arabic TikTok through tikwm.
+ *
+ * The first frame never waits for a full pool. Two sources are asked at the same moment with a
+ * 1.5 second budget, whatever arrives first is shown immediately, and the pool keeps filling behind
+ * it. The last session's pool is on disk, so a cold start shows a video before any network call is
+ * even made.
  */
 class FeedViewModel(app: Application) : AndroidViewModel(app) {
+
+    companion object {
+        private const val FIRST_BUDGET = 1500L
+        private const val POOL_FILE = "pool.json"
+        private const val KEEP = 40
+    }
 
     private val tik = TikApi(Net.defaultClient())
 
@@ -33,8 +48,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var state by mutableStateOf<LoadState>(LoadState.Loading)
         private set
-
-    /** The hashtag the feed is on now. Shown nowhere; kept so a retry resumes where it stopped. */
     var tag by mutableStateOf(TikApi.TAGS.first())
         private set
 
@@ -45,6 +58,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     private val seen = HashSet<String>()
 
     init {
+        restore()
         load(reset = true)
     }
 
@@ -58,20 +72,41 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     fun load(reset: Boolean) {
         if (loading) return
         loading = true
-        if (reset) {
-            items = emptyList()
+        if (reset && items.isEmpty()) {
+            state = LoadState.Loading
             seen.clear()
             tagIndex = 0
             cursor = 0L
             pagesOnTag = 0
-            state = LoadState.Loading
         }
         viewModelScope.launch {
-            var added = 0
-            var guard = 0
             var trouble: Trouble? = null
             try {
-                // Enough for a screen and a half, in as few calls as the source allows.
+                if (items.isEmpty()) {
+                    // Two sources at once, one budget. Whatever lands first is on screen at once.
+                    val both = withTimeoutOrNull(FIRST_BUDGET) {
+                        listOf(
+                            async { tik.feed(TikApi.TAGS.first(), 0L) },
+                            async { tik.list(TikApi.REGIONS.first()) },
+                        ).awaitAll()
+                    }
+                    if (both != null) {
+                        for (page in both) {
+                            if (page.trouble == null) append(page.reels)
+                            if (items.isNotEmpty()) break
+                        }
+                        if (items.isNotEmpty()) {
+                            state = LoadState.Ready
+                            save()
+                        } else {
+                            trouble = both.firstOrNull { it.trouble != null }?.trouble
+                        }
+                    }
+                }
+
+                // Then keep filling, appending as each page lands.
+                var added = 0
+                var guard = 0
                 while (added < 14 && guard < 10) {
                     guard += 1
                     val tagNow = TikApi.TAGS[tagIndex % TikApi.TAGS.size]
@@ -79,7 +114,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                     var page = tik.feed(tagNow, cursor)
                     if (page.trouble != null) {
                         // Last resort only: the listing is thin and repeats itself, so ask several
-                        // regions twice each and keep whatever is new. The dedupe below decides.
+                        // regions twice each and let the dedupe decide.
                         val merged = ArrayList<Reel>()
                         for (region in TikApi.REGIONS) {
                             repeat(2) {
@@ -87,21 +122,13 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                                 if (alt.trouble == null) merged.addAll(alt.reels)
                             }
                         }
-                        page = if (merged.isEmpty()) {
-                            page
-                        } else {
-                            TikPage(merged, cursor, false, null)
-                        }
+                        page = if (merged.isEmpty()) page else TikPage(merged, cursor, false, null)
                     }
                     if (page.trouble != null) {
                         trouble = page.trouble
                         break
                     }
-                    val fresh = page.reels.filter { seen.add(it.id) }
-                    if (fresh.isNotEmpty()) {
-                        items = items + fresh
-                        added += fresh.size
-                    }
+                    added += append(page.reels)
                     cursor = page.cursor
                     pagesOnTag += 1
                     if (!page.hasMore || pagesOnTag >= 5) {
@@ -109,15 +136,90 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                         cursor = 0L
                         pagesOnTag = 0
                     }
+                    if (items.isNotEmpty()) state = LoadState.Ready
                 }
+
                 state = when {
                     items.isNotEmpty() -> LoadState.Ready
                     trouble != null -> LoadState.Failed(trouble)
                     else -> LoadState.Empty
                 }
+                save()
             } finally {
                 loading = false
             }
+        }
+    }
+
+    private fun append(batch: List<Reel>): Int {
+        val fresh = batch.filter { seen.add(it.id) }
+        if (fresh.isEmpty()) return 0
+        items = items + fresh
+        return fresh.size
+    }
+
+    // ---- the pool on disk, so a cold start shows a video before the network answers ----------
+
+    private fun file(): File = File(getApplication<Application>().filesDir, POOL_FILE)
+
+    private fun save() {
+        try {
+            val arr = JSONArray()
+            for (r in items.take(KEEP)) {
+                arr.put(
+                    JSONObject()
+                        .put("id", r.id)
+                        .put("title", r.title)
+                        .put("author", r.author)
+                        .put("avatar", r.avatar ?: "")
+                        .put("cover", r.cover)
+                        .put("duration", r.durationSec)
+                        .put("like", r.likeCount)
+                        .put("share", r.shareCount)
+                        .put("play", r.playUrl ?: "")
+                        .put("web", r.webUrl)
+                )
+            }
+            file().writeText(arr.toString())
+        } catch (e: Exception) {
+            // a cache that cannot be written is not a reason to fail
+        }
+    }
+
+    private fun restore() {
+        try {
+            val f = file()
+            if (!f.exists()) return
+            val arr = JSONArray(f.readText())
+            val out = ArrayList<Reel>(arr.length())
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                val play = o.optString("play")
+                if (id.isBlank() || play.isBlank()) continue
+                if (o.optInt("duration") < TikApi.MIN_SECONDS) continue
+                out.add(
+                    Reel(
+                        id = id,
+                        title = o.optString("title"),
+                        author = o.optString("author"),
+                        avatar = o.optString("avatar").takeIf { it.isNotBlank() },
+                        cover = o.optString("cover"),
+                        durationSec = o.optInt("duration"),
+                        likeCount = o.optLong("like"),
+                        shareCount = o.optLong("share"),
+                        playUrl = play,
+                        webUrl = o.optString("web"),
+                    )
+                )
+            }
+            if (out.isNotEmpty()) {
+                out.forEach { seen.add(it.id) }
+                items = out
+                state = LoadState.Ready
+            }
+        } catch (e: Exception) {
+            // an unreadable cache just means a normal cold start
         }
     }
 }
