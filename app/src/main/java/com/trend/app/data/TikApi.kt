@@ -54,6 +54,9 @@ class TikApi(private val client: OkHttpClient) {
         val REGIONS = listOf("MA", "DZ", "TN", "EG", "SA")
 
         const val PAGE = 12
+
+        /** Anything shorter than this is a broken clip, not a reel. */
+        const val MIN_SECONDS = 3
     }
 
     suspend fun feed(tag: String, cursor: Long, count: Int = PAGE): TikPage =
@@ -129,7 +132,7 @@ class TikApi(private val client: OkHttpClient) {
         val play = Net.https(v.optString("play"))
         if (id.isBlank() || play.isBlank()) return null
         val seconds = v.optInt("duration")
-        if (seconds > 300) return null
+        if (seconds < MIN_SECONDS || seconds > 300) return null
         val author = v.optJSONObject("author") ?: JSONObject()
         val handle = author.optString("unique_id")
         val name = author.optString("nickname").ifBlank { handle }
