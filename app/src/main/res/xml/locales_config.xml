@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Arabic is the app's own language; English is the only other one it speaks. -->
+<!-- Arabic is the app's only string set. English is not shipped, on purpose. -->
 <locale-config xmlns:android="http://schemas.android.com/apk/res/android">
     <locale android:name="ar" />
-    <locale android:name="en" />
 </locale-config>
