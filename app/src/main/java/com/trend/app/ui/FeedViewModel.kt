@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.trend.app.data.Clearance
 import com.trend.app.data.Net
 import com.trend.app.data.Reel
 import com.trend.app.data.TikApi
@@ -70,12 +71,21 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             var guard = 0
             var trouble: Trouble? = null
             try {
+                // The backend sits behind Cloudflare. Earn a clearance once per session before
+                // asking, and if a call still comes back challenged, refresh it and try again.
+                Clearance.ensure(getApplication())
+                var cleared = Clearance.cookies() != null
                 // Enough for a screen and a half, in as few calls as the source allows.
                 while (added < 8 && guard < 3) {
                     guard += 1
                     val tagNow = TikApi.TAGS[tagIndex % TikApi.TAGS.size]
                     tag = tagNow
-                    val page = tik.feed(tagNow, cursor)
+                    var page = tik.feed(tagNow, cursor)
+                    if (page.trouble == Trouble.CHALLENGE && cleared) {
+                        Clearance.ensure(getApplication(), force = true)
+                        cleared = Clearance.cookies() != null
+                        if (cleared) page = tik.feed(tagNow, cursor)
+                    }
                     if (page.trouble != null) {
                         trouble = page.trouble
                         break
