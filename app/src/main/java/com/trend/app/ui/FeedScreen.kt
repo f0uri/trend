@@ -364,7 +364,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
                         active = active,
                         chrome = chrome,
                         showCover = !(active && firstFrame),
-                        note = if (active) failure ?: stallNote else null,
+                        note = null,
                         onTap = {
                             if (active) {
                                 Haptics.tap(view)
