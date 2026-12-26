@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.trend.app.data.Net
 import com.trend.app.data.Reel
 import com.trend.app.data.TikApi
+import com.trend.app.data.TikPage
 import com.trend.app.data.Trouble
 import kotlinx.coroutines.launch
 
@@ -71,20 +72,25 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             var trouble: Trouble? = null
             try {
                 // Enough for a screen and a half, in as few calls as the source allows.
-                while (added < 8 && guard < 3) {
+                while (added < 14 && guard < 10) {
                     guard += 1
                     val tagNow = TikApi.TAGS[tagIndex % TikApi.TAGS.size]
                     tag = tagNow
                     var page = tik.feed(tagNow, cursor)
                     if (page.trouble != null) {
-                        // The search endpoint is gated on some networks; the region listing is
-                        // not. Ask it rather than showing him a failure he cannot do anything about.
+                        // Last resort only: the listing is thin and repeats itself, so ask several
+                        // regions twice each and keep whatever is new. The dedupe below decides.
+                        val merged = ArrayList<Reel>()
                         for (region in TikApi.REGIONS) {
-                            val alt = tik.list(region)
-                            if (alt.trouble == null && alt.reels.isNotEmpty()) {
-                                page = alt
-                                break
+                            repeat(2) {
+                                val alt = tik.list(region)
+                                if (alt.trouble == null) merged.addAll(alt.reels)
                             }
+                        }
+                        page = if (merged.isEmpty()) {
+                            page
+                        } else {
+                            TikPage(merged, cursor, false, null)
                         }
                     }
                     if (page.trouble != null) {
@@ -98,7 +104,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     cursor = page.cursor
                     pagesOnTag += 1
-                    if (!page.hasMore || pagesOnTag >= 3) {
+                    if (!page.hasMore || pagesOnTag >= 5) {
                         tagIndex += 1
                         cursor = 0L
                         pagesOnTag = 0
