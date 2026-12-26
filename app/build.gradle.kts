@@ -14,7 +14,6 @@ android {
         targetSdk = 36
         versionCode = (project.findProperty("appVersionCode") as String?)?.toInt() ?: 1
         versionName = "1.0.0"
-        resourceConfigurations += listOf("ar", "en")
     }
 
     // Signing material never lives in the repo. CI decodes the keystore from a secret into
