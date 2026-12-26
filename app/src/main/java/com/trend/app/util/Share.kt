@@ -1,5 +1,7 @@
 package com.trend.app.util
 
+import com.trend.app.data.Net
+
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
