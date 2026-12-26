@@ -19,11 +19,16 @@ object Prefetch {
     fun warm(urls: List<String>) {
         for (url in urls) {
             if (url.isBlank()) continue
+            var seen = false
             synchronized(warmed) {
-                if (warmed.contains(url)) continue
-                warmed.add(url)
-                if (warmed.size > 64) warmed.clear()
+                if (warmed.contains(url)) {
+                    seen = true
+                } else {
+                    warmed.add(url)
+                    if (warmed.size > 64) warmed.clear()
+                }
             }
+            if (seen) continue
             try {
                 val request = Request.Builder()
                     .url(url)
