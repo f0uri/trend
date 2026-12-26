@@ -1,5 +1,7 @@
 package com.trend.app.ota
 
+import com.trend.app.data.Net
+
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
