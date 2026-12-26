@@ -718,12 +718,16 @@ private fun EdgeProgress(chrome: Chrome, progress: Float, modifier: Modifier = M
 
 @Composable
 private fun LoadingState(chrome: Chrome) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(22.dp),
-            color = chrome.sub,
-            strokeWidth = 1.5.dp
-        )
+    Box(Modifier.fillMaxSize()) {
+        WashBackground()
+        Wordmark(chrome = DarkChrome, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding())
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(22.dp),
+                color = chrome.sub,
+                strokeWidth = 1.5.dp
+            )
+        }
     }
 }
 
@@ -731,8 +735,14 @@ private fun LoadingState(chrome: Chrome) {
 @Composable
 private fun ErrorState(trouble: Trouble, chrome: Chrome, onRetry: () -> Unit) {
     val view = LocalView.current
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.fillMaxSize()) {
+        // The app's own ground, not a void: a failure state is still the app.
+        WashBackground()
+        Wordmark(chrome = DarkChrome, modifier = Modifier.align(Alignment.TopStart).statusBarsPadding())
+        Column(
+            Modifier.align(Alignment.Center),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Text(
                 text = stringResource(
                     when (trouble) {
