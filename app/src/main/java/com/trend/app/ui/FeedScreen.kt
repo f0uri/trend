@@ -205,14 +205,29 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     val current = vm.items.getOrNull(pagerState.currentPage)
     val liveReel = rememberUpdatedState(current)
 
+    // The reel the player is actually on. It only moves when the pager has settled, so a swipe
+    // never cuts the outgoing video off mid-frame: the incoming cover slides over it and the
+    // switch happens when the swipe is over.
+    var playing by remember { mutableStateOf<Reel?>(null) }
+    LaunchedEffect(current?.id, pagerState.isScrollInProgress) {
+        if (!pagerState.isScrollInProgress && current != null) playing = current
+    }
+    val shown = playing ?: current
+
     var surface by remember { mutableStateOf<TextureView?>(null) }
     var light by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
 
-    var attempt by remember(current?.id) { mutableIntStateOf(0) }
-    var failure by remember(current?.id) { mutableStateOf<String?>(null) }
-    var firstFrame by remember(current?.id) { mutableStateOf(false) }
+    var attempt by remember(shown?.id) { mutableIntStateOf(0) }
+    var failure by remember(shown?.id) { mutableStateOf<String?>(null) }
+    var firstFrame by remember(shown?.id) { mutableStateOf(false) }
     var stallNote by remember { mutableStateOf<String?>(null) }
+    // Nothing appears for the first 1.5s: a cold start with a saved pool never sees this.
+    var slowStart by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(1500)
+        slowStart = true
+    }
 
     val chrome = if (light) LightChrome else DarkChrome
 
@@ -269,7 +284,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     }
 
     // One owner for the player, driven by the current page. Pages never touch playback.
-    DisposableEffect(player, current?.id) {
+    DisposableEffect(player, shown?.id) {
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 firstFrame = true
@@ -287,8 +302,8 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
         onDispose { player.removeListener(listener) }
     }
 
-    LaunchedEffect(player, current?.id, current?.playUrl, attempt) {
-        val url = current?.playUrl
+    LaunchedEffect(player, shown?.id, shown?.playUrl, attempt) {
+        val url = shown?.playUrl
         if (url == null) {
             player.pause()
             player.clearMediaItems()
@@ -375,7 +390,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
                         reel = reel,
                         active = active,
                         chrome = chrome,
-                        showCover = !(active && firstFrame),
+                        showCover = reel.id != shown?.id || !firstFrame,
                         note = null,
                         onTap = {
                             if (active) {
@@ -390,7 +405,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
         }
 
         when (val s = vm.state) {
-            is LoadState.Loading -> if (vm.items.isEmpty()) LoadingState(chrome)
+            is LoadState.Loading -> if (vm.items.isEmpty() && slowStart) LoadingState(chrome)
             is LoadState.Failed ->
                 if (vm.items.isEmpty()) ErrorState(trouble = s.trouble, chrome = chrome, onRetry = vm::retry)
             is LoadState.Empty -> if (vm.items.isEmpty()) EmptyState(chrome)
@@ -433,7 +448,11 @@ private fun ReelPage(
         label = "rail",
     )
 
-    Box(Modifier.fillMaxSize()) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(if (showCover) Color(0xFF010101) else Color.Transparent)
+    ) {
         if (showCover && reel.cover.isNotBlank()) {
             AsyncImage(
                 model = reel.cover,
