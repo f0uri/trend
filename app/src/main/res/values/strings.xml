@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Trend</string>
-    <string name="wordmark">Trend</string>
-    <string name="error_retry">Retry</string>
-    <string name="empty_title">Nothing here yet</string>
-    <string name="trouble_challenge">TikTok is refusing the request right now</string>
-    <string name="trouble_dead">No connection</string>
-    <string name="trouble_other">The source did not answer properly</string>
-    <string name="download_done">Saved to Movies</string>
-    <string name="download_failed">Could not save</string>
-    <string name="notif_channel_downloads">Downloads</string>
-    <string name="notif_downloading">Saving video</string>
-    <string name="cd_like">Like</string>
-    <string name="cd_share">Share</string>
-    <string name="cd_save">Save</string>
-    <string name="cd_download">Download</string>
+    <string name="app_name">ترند</string>
+    <string name="wordmark">ترند</string>
+    <string name="error_retry">إعادة المحاولة</string>
+    <string name="empty_title">لا يوجد شيء بعد</string>
+    <string name="trouble_challenge">تيك توك يرفض الطلب الآن</string>
+    <string name="trouble_dead">لا يوجد اتصال</string>
+    <string name="trouble_other">المصدر لم يجب كما ينبغي</string>
+    <string name="download_done">تم الحفظ في الأفلام</string>
+    <string name="download_failed">تعذر الحفظ</string>
+    <string name="notif_channel_downloads">التنزيلات</string>
+    <string name="notif_downloading">جارٍ حفظ الفيديو</string>
+    <string name="cd_like">إعجاب</string>
+    <string name="cd_share">مشاركة</string>
+    <string name="cd_save">حفظ</string>
+    <string name="cd_download">تنزيل</string>
 </resources>
