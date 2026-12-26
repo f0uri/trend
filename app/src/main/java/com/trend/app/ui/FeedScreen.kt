@@ -84,6 +84,7 @@ import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.trend.app.R
 import com.trend.app.data.Net
+import com.trend.app.data.Prefetch
 import com.trend.app.data.Reel
 import com.trend.app.data.Trouble
 import com.trend.app.download.DownloadService
@@ -254,6 +255,17 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
 
     LaunchedEffect(pagerState.currentPage, vm.items.size) {
         if (vm.items.isNotEmpty() && pagerState.currentPage >= vm.items.size - 2) vm.loadMore()
+    }
+
+    // The two reels after this one, warmed while this one plays, so a swipe does not land on a
+    // spinner. The cover holds the frame until the first video frame arrives.
+    LaunchedEffect(current?.id, vm.items.size) {
+        val at = pagerState.currentPage
+        val next = listOfNotNull(
+            vm.items.getOrNull(at + 1)?.playUrl,
+            vm.items.getOrNull(at + 2)?.playUrl,
+        )
+        if (next.isNotEmpty()) withContext(Dispatchers.IO) { Prefetch.warm(next) }
     }
 
     // One owner for the player, driven by the current page. Pages never touch playback.
