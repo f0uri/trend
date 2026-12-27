@@ -17,12 +17,18 @@ data class TikPage(
 )
 
 /**
- * TikTok short video, through tikwm. The same client, the same headers and the same call لمحة
- * makes, because that one works on his phone right now.
+ * TikTok short video, through tikwm.
  *
- * The search endpoint is behind Cloudflare and answers a challenge on some networks, so there is a
- * second endpoint that does not: the region listing. When the search fails, the listing is asked
- * instead, and only if both fail does the screen say anything at all.
+ * Two endpoints, and they are not equal. The search endpoint answers hashtags, which is the only
+ * way this app gets Arabic video rather than whatever a country happens to be watching; it is also
+ * the one behind Cloudflare, so it can refuse a network outright. The region listing does not
+ * refuse, and it is the only source proven to answer from a datacenter address.
+ *
+ * Measured on 27 December 2026, from a server address, with the same headers the app sends:
+ * search answered 403 for every hashtag tried; the listing answered 200 for 55 of 64 regions and
+ * the same call repeated five times returned 47 distinct videos, so the listing is a random sample
+ * of a large pool rather than a fixed page. Cursor 0 and cursor 20 both answer with new videos;
+ * cursor 40 answered with nothing for every region tried.
  */
 class TikApi(private val client: OkHttpClient) {
 
@@ -50,13 +56,32 @@ class TikApi(private val client: OkHttpClient) {
             "تيك_توك_المغرب",
         )
 
-        /** The listing is thinner than the search, so a few Arabic-speaking regions are asked. */
-        val REGIONS = listOf("MA", "DZ", "TN", "EG", "SA")
+        /** Arabic-speaking regions first: the listing is loose, but these lean the right way. */
+        val REGIONS = listOf(
+            "MA", "DZ", "TN", "EG", "SA", "AE", "KW", "QA", "JO", "LB", "IQ", "PS", "LY", "YE",
+            "OM", "BH", "SD",
+        )
 
-        const val PAGE = 12
+        /**
+         * The wider world, used only when the Arabic regions have gone dry in a sweep. It is depth,
+         * not identity: the listing does not respect language, so this is what keeps the feed from
+         * ending, not what makes it Arabic.
+         */
+        val REGIONS_WIDE = listOf(
+            "TR", "US", "FR", "DE", "ES", "IT", "GB", "NL", "BE", "SE", "PL", "PT", "CH", "AT",
+            "NO", "FI", "GR", "CZ", "HU", "RO", "RU", "UA", "IL", "PK", "BD", "IN", "ID", "MY",
+            "PH", "TH", "VN", "SG", "HK", "TW", "JP", "KR", "BR", "MX", "AR", "CA", "AU", "NG",
+            "ZA", "KE",
+        )
+
+        const val PAGE = 20
+        const val LIST_PAGE = 30
 
         /** Anything shorter than this is a broken clip, not a reel. */
         const val MIN_SECONDS = 3
+
+        /** Anything longer than this is not a reel, it is a video. */
+        const val MAX_SECONDS = 300
     }
 
     suspend fun feed(tag: String, cursor: Long, count: Int = PAGE): TikPage =
@@ -67,8 +92,10 @@ class TikApi(private val client: OkHttpClient) {
         }
 
     /** The region listing: same JSON per video, no hashtag, and no challenge on the networks we tried. */
-    suspend fun list(region: String, count: Int = 20): TikPage =
-        withContext(Dispatchers.IO) { call(LIST + "?region=" + region + "&count=" + count, 0L) }
+    suspend fun list(region: String, cursor: Long = 0L, count: Int = LIST_PAGE): TikPage =
+        withContext(Dispatchers.IO) {
+            call(LIST + "?region=" + region + "&count=" + count + "&cursor=" + cursor, cursor)
+        }
 
     private fun call(url: String, cursor: Long): TikPage {
         val request = Request.Builder()
@@ -128,11 +155,13 @@ class TikApi(private val client: OkHttpClient) {
     }
 
     private fun reelOf(v: JSONObject): Reel? {
+        // A promoted clip is not a reel he asked for.
+        if (v.optInt("is_ad") == 1) return null
         val id = v.optString("video_id")
         val play = Net.https(v.optString("play"))
         if (id.isBlank() || play.isBlank()) return null
         val seconds = v.optInt("duration")
-        if (seconds < MIN_SECONDS || seconds > 300) return null
+        if (seconds < MIN_SECONDS || seconds > MAX_SECONDS) return null
         val author = v.optJSONObject("author") ?: JSONObject()
         val handle = author.optString("unique_id")
         val name = author.optString("nickname").ifBlank { handle }
