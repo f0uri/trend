@@ -205,6 +205,12 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     val current = vm.items.getOrNull(pagerState.currentPage)
     val liveReel = rememberUpdatedState(current)
 
+    // A reel that reaches the screen is spent: it is recorded, it leaves the pool, and it does not
+    // come back. That record is what stops the feed from repeating itself.
+    LaunchedEffect(current?.id) {
+        current?.let { vm.shown(it.id) }
+    }
+
     // The reel the player is actually on. It only moves when the pager has settled, so a swipe
     // never cuts the outgoing video off mid-frame: the incoming cover slides over it and the
     // switch happens when the swipe is over.
@@ -271,6 +277,10 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     LaunchedEffect(pagerState.currentPage, vm.items.size) {
         if (vm.items.isNotEmpty() && pagerState.currentPage >= vm.items.size - 2) vm.loadMore()
     }
+
+    // On the last reel there is nothing left to swipe to, so the end of the pool has to be said out
+    // loud instead of leaving him on a reel that never changes.
+    val atEnd = vm.items.isNotEmpty() && pagerState.currentPage >= vm.items.size - 1
 
     // The two reels after this one, warmed while this one plays, so a swipe does not land on a
     // spinner. The cover holds the frame until the first video frame arrives.
@@ -409,7 +419,28 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
             is LoadState.Failed ->
                 if (vm.items.isEmpty()) ErrorState(trouble = s.trouble, chrome = chrome, onRetry = vm::retry)
             is LoadState.Empty -> if (vm.items.isEmpty()) EmptyState(chrome)
+            is LoadState.Exhausted -> {}
             is LoadState.Ready -> {}
+        }
+
+        if (atEnd) {
+            Box(Modifier.align(Alignment.Center)) {
+                if (vm.filling) {
+                    NoticeCard(
+                        chrome = chrome,
+                        text = stringResource(R.string.pool_filling),
+                        action = null,
+                        onAction = {},
+                    )
+                } else if (vm.state is LoadState.Exhausted) {
+                    NoticeCard(
+                        chrome = chrome,
+                        text = stringResource(R.string.pool_end),
+                        action = stringResource(R.string.error_retry),
+                        onAction = vm::retry,
+                    )
+                }
+            }
         }
 
         // Fixed chrome: the wordmark and the playback edge belong to the app, not to a reel, so they
@@ -744,6 +775,48 @@ private fun EdgeProgress(chrome: Chrome, progress: Float, modifier: Modifier = M
                 .clip(RoundedCornerShape(2.dp))
                 .background(chrome.accent)
         )
+    }
+}
+
+/** A glass card on the reel itself: waiting for more, or the honest end of the pool. */
+@Composable
+private fun NoticeCard(chrome: Chrome, text: String, action: String?, onAction: () -> Unit) {
+    val view = LocalView.current
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(chrome.pill)
+            .border(0.7.dp, chrome.rim, RoundedCornerShape(22.dp))
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = text,
+            color = chrome.ink,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+        )
+        if (action != null) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(chrome.accent)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        Haptics.tap(view)
+                        Sound.click()
+                        onAction()
+                    }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = action, color = Color.White, fontSize = 11.5.sp)
+            }
+        }
     }
 }
 
