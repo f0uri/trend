@@ -54,6 +54,9 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
     packaging {
         resources {
             excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
@@ -62,6 +65,11 @@ android {
 }
 
 dependencies {
+    // The pool reader is tested on a plain JVM: a real org.json on the test classpath, so the
+    // corrupt-file and missing-file cases are exercised without an emulator.
+    testImplementation("org.json:json:20240303")
+    testImplementation("junit:junit:4.13.2")
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
