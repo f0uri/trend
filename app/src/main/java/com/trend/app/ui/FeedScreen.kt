@@ -240,6 +240,18 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     var firstFrame by remember(shown?.id) { mutableStateOf(false) }
     var stallNote by remember { mutableStateOf<String?>(null) }
 
+    // A source switch starts at its first page: the pager keeps its position across a list that
+    // empties and refills, so the position is set explicitly.
+    LaunchedEffect(vm.activeTag, vm.items.isNotEmpty()) {
+        if (vm.items.isNotEmpty()) {
+            try {
+                pagerState.scrollToPage(0)
+            } catch (t: Throwable) {
+                // a pager that is not laid out yet will start at its first page anyway
+            }
+        }
+    }
+
     // A search that landed closes the field and gives the reel its sound back.
     LaunchedEffect(vm.activeTag, vm.searching) {
         if (!vm.searching && vm.activeTag != null) {
