@@ -7,6 +7,13 @@
     <string name="pool_end">لا توجد فيديوهات جديدة الآن</string>
     <string name="pool_filling">جارٍ جلب المزيد</string>
     <string name="play_failed">تعذر تشغيل هذا الفيديو</string>
+    <string name="search_hint">ابحث عن هاشتاغ</string>
+    <string name="search_action">بحث</string>
+    <string name="search_none">لم نجد هذا الهاشتاغ</string>
+    <string name="search_failed">تعذر البحث الآن</string>
+    <string name="tag_empty">لا توجد فيديوهات لهذا الهاشتاغ</string>
+    <string name="cd_search">بحث</string>
+    <string name="cd_close">إغلاق</string>
     <string name="trouble_challenge">تيك توك يرفض الطلب الآن</string>
     <string name="trouble_dead">لا يوجد اتصال</string>
     <string name="trouble_other">المصدر لم يجب كما ينبغي</string>
