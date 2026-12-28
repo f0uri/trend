@@ -246,6 +246,13 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             added += fresh
+            if (fresh > 0 && items.isEmpty() && pool.isNotEmpty()) {
+                // The first reel goes up the moment it lands, not when the whole sweep is done.
+                // This is what the build he was using did, and it is why that one showed a video
+                // in about a second while the rewrite left him on a black screen.
+                appendFromPool(QUEUE_START)
+                state = LoadState.Ready
+            }
             kotlinx.coroutines.delay(PACE_MS)
             if (fresh == 0) {
                 dry += 1
