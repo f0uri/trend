@@ -74,6 +74,17 @@ class PoolTest {
     }
 
     @Test
+    fun aFileOlderThanTheLinkWindowDropsTheReelsAndKeepsTheHistory() {
+        val file = File.createTempFile("trend-pool", ".json")
+        Pool.write(file, Pool.Snapshot(pool = listOf(reel("a")), seen = mapOf("z" to 5L)))
+        file.setLastModified(System.currentTimeMillis() - (Pool.MAX_AGE_SECONDS + 60L) * 1000L)
+        val back = Pool.read(file)
+        assertTrue(back.pool.isEmpty())
+        assertEquals(5L, back.seen["z"])
+        file.delete()
+    }
+
+    @Test
     fun theRoundTripKeepsThePoolAndTheHistory() {
         val file = File.createTempFile("trend-pool", ".json")
         Pool.write(
