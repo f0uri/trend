@@ -10,8 +10,10 @@
 - Each tag keeps its own cursor and is paged rather than restarted; three hashtag pages to one
   region listing, which stays as the top-up for when a tag runs dry.
 - Requests are paced at about one a second, which is what the free tier tolerates.
-- Nothing else changed: the shown-history, the dedupe, the honest end-of-pool state and the
-  search-first first frame all stand.
+- The first reel goes on screen the moment the first page lands, instead of waiting for the whole
+  sweep to finish. That was the real reason the previous build opened black: it collected
+  everything before it showed anything.
+- Nothing else changed: the shown-history, the dedupe and the honest end-of-pool state all stand.
 
 ## Black screen on launch: fixed, and the pool can no longer reach the startup path
 
