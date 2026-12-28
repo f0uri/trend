@@ -1,5 +1,24 @@
 # Changelog
 
+## Black screen on launch: fixed, and the pool can no longer reach the startup path
+
+- The build before this one opened to a black screen. Two things were wrong, and both are fixed.
+- The first frame was waiting on the region listing, which measures about six seconds a call, so
+  the feed had nothing to show for a long time on a phone where the hashtag search answers. The
+  search now takes every other slot in the sweep and always goes first, which is what put a reel on
+  screen in about a second in the build he was using.
+- Everything that reads or writes the pool is now a pure, non-throwing path in `data/Pool.kt`. A
+  truncated file, a corrupt file, a file from the older build and a missing file all come back as an
+  empty pool; a file that cannot be parsed is deleted and the app starts as if it were the first
+  launch. The read happens off the main thread.
+- The sweep is wrapped: an unexpected failure lands in the Arabic error state with a retry instead of
+  taking the app down.
+- Every state draws on the app's own ground - loading, refused, empty, drained and the defensive
+  case of a ready feed with nothing in it - so no path leaves a black screen.
+- A JVM test covers the two cases that most likely broke the launch: a corrupt file and a missing
+  file, plus the older file shape. The build now runs `gradle test` before it assembles, so those
+  two cases cannot regress silently.
+
 ## The pool that keeps growing
 
 - The feed no longer replaces its reels with each call. Everything the source gives is merged into a
