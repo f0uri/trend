@@ -228,12 +228,6 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     var failure by remember(shown?.id) { mutableStateOf<String?>(null) }
     var firstFrame by remember(shown?.id) { mutableStateOf(false) }
     var stallNote by remember { mutableStateOf<String?>(null) }
-    // Nothing appears for the first 1.5s: a cold start with a saved pool never sees this.
-    var slowStart by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(1500)
-        slowStart = true
-    }
 
     val chrome = if (light) LightChrome else DarkChrome
 
@@ -414,13 +408,16 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
             }
         }
 
+        // Every state draws something on the app's own ground. There is no path that leaves the
+        // screen black: not a loading feed, not a source that refused, not a pool that could not
+        // be read, and not the defensive case of a ready state with nothing to show.
         when (val s = vm.state) {
-            is LoadState.Loading -> if (vm.items.isEmpty() && slowStart) LoadingState(chrome)
+            is LoadState.Loading -> if (vm.items.isEmpty()) LoadingState(chrome)
             is LoadState.Failed ->
                 if (vm.items.isEmpty()) ErrorState(trouble = s.trouble, chrome = chrome, onRetry = vm::retry)
             is LoadState.Empty -> if (vm.items.isEmpty()) EmptyState(chrome)
             is LoadState.Exhausted -> {}
-            is LoadState.Ready -> {}
+            is LoadState.Ready -> if (vm.items.isEmpty()) LoadingState(chrome)
         }
 
         if (atEnd) {
