@@ -220,6 +220,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     }
     val shown = playing ?: current
 
+    val uiScope = rememberCoroutineScope()
     var surface by remember { mutableStateOf<TextureView?>(null) }
     var light by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -299,6 +300,14 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
                     attempt += 1
                 } else {
                     failure = e.errorCodeName + (e.message?.let { ": " + it.take(90) } ?: "")
+                    // A reel that will not play is a dead link, not a reason to sit on a black frame:
+                    // it is buried so it never comes back, and the feed moves to the next one.
+                    val dead = shown?.id
+                    if (dead != null) {
+                        vm.bury(dead)
+                        val next = pagerState.currentPage + 1
+                        if (next < vm.items.size) uiScope.launch { pagerState.animateScrollToPage(next) }
+                    }
                 }
             }
         }
@@ -348,7 +357,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF010101))) {
+    Box(Modifier.fillMaxSize().background(Ink)) {
         // The one video surface for the whole feed: mounted before any media item exists and never
         // swapped, so the player always has somewhere to draw.
         AndroidView(
@@ -395,7 +404,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
                         active = active,
                         chrome = chrome,
                         showCover = reel.id != shown?.id || !firstFrame,
-                        note = null,
+                        note = if (active && failure != null) stringResource(R.string.play_failed) else null,
                         onTap = {
                             if (active) {
                                 Haptics.tap(view)
@@ -479,7 +488,7 @@ private fun ReelPage(
     Box(
         Modifier
             .fillMaxSize()
-            .background(if (showCover) Color(0xFF010101) else Color.Transparent)
+            .background(if (showCover) Ink else Color.Transparent)
     ) {
         if (showCover && reel.cover.isNotBlank()) {
             AsyncImage(
