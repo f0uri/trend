@@ -7,20 +7,19 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.trend.app.data.Net
+import com.trend.app.data.Pool
 import com.trend.app.data.Reel
 import com.trend.app.data.TikApi
 import com.trend.app.data.TikPage
 import com.trend.app.data.Trouble
-import com.trend.app.data.reelFromJson
-import com.trend.app.data.reelToJson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 
 sealed interface LoadState {
@@ -28,7 +27,7 @@ sealed interface LoadState {
     data object Ready : LoadState
     data object Empty : LoadState
 
-    /** The pool is drained and the source had nothing new to add: the feed says so. */
+    /** The pool is drained and the source had nothing new: the feed says so instead of looping. */
     data object Exhausted : LoadState
     data class Failed(val trouble: Trouble) : LoadState
 }
@@ -36,12 +35,11 @@ sealed interface LoadState {
 /**
  * One feed: TikTok through tikwm, and a pool that only ever grows.
  *
- * The defect this replaces: a session used to be whatever one page of the listing carried, so the
- * same reels came back around. The source is not the limit - the same call to the same region
- * answers with new videos every time - so the app now keeps a pool on disk, remembers every id it
- * has shown, and sweeps in the background while he watches. A reel he has seen is not offered
- * again. When the pool is empty and a sweep adds nothing, the feed says so in Arabic instead of
- * quietly starting the same reels over.
+ * The startup path is the one that shipped before this rewrite and that he has used: read what was
+ * on disk, put a reel on screen, then go to the network behind it. What is new sits on top of that
+ * and is not allowed to break it - the pool file is read through [Pool], which cannot throw, the
+ * read happens off the main thread, and everything the sweep does is wrapped so an unexpected
+ * failure lands in a visible Arabic state rather than taking the app down.
  */
 class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -51,8 +49,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         private const val QUEUE_START = 10
         private const val QUEUE_STEP = 6
         private const val TARGET_UNSHOWN = 24
-        private const val SEEN_CAP = 6000
-        private const val POOL_CAP = 400
         private const val SWEEP_CALLS = 14
         private const val SWEEP_PARALLEL = 2
         private const val STRIKE_LIMIT = 2
@@ -60,51 +56,75 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
 
     private val tik = TikApi(Net.defaultClient())
 
-    var items by mutableStateOf<List<Reel>>(emptyList())
-        private set
-    var state by mutableStateOf<LoadState>(LoadState.Loading)
-        private set
-
-    /** A sweep is in flight. The last page shows it, so waiting is never a blank frame. */
-    var filling by mutableStateOf(false)
-        private set
-    var tag by mutableStateOf(TikApi.TAGS.first())
-        private set
-
-    /** Collected and not yet on screen, oldest first. This is what makes a session deep. */
+    /** Collected and not yet on screen, oldest first. */
     private val pool = ArrayList<Reel>()
 
     /** Every id that has been on screen, with the moment it was shown. Oldest first. */
     private val seen = LinkedHashMap<String, Long>()
 
-    /** Region|cursor pairs that answered with nothing or an error, and how often. */
     private val strikes = HashMap<String, Int>()
-
-    private val saveLock = Any()
     private var rotation = 0
-    private var tagIndex = 0
-    private var searchBlocked = false
     private var wide = false
     private var busy = false
+    private var tagIndex = 0
+    private var pickIndex = 0
+    private var searchBlocked = false
     private var lastTrouble: Trouble? = null
 
+    var items by mutableStateOf<List<Reel>>(emptyList())
+        private set
+    var state by mutableStateOf<LoadState>(LoadState.Loading)
+        private set
+
+    /** A sweep is in flight, so the last page can say so instead of looking stuck. */
+    var filling by mutableStateOf(false)
+        private set
+    var tag by mutableStateOf(TikApi.TAGS.first())
+        private set
+
     init {
-        restore()
-        if (pool.isNotEmpty()) {
-            appendFromPool(QUEUE_START)
-            state = LoadState.Ready
+        viewModelScope.launch {
+            try {
+                val snapshot = try {
+                    withContext(Dispatchers.IO) { Pool.read(file()) }
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    Pool.Snapshot()
+                }
+                adopt(snapshot)
+                val first = take(QUEUE_START)
+                if (first.isNotEmpty() && items.isEmpty()) {
+                    items = first
+                    state = LoadState.Ready
+                }
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                // a pool that cannot be read is a first launch, never a crash
+            }
+            try {
+                fill()
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                state = if (items.isEmpty()) LoadState.Failed(Trouble.PAYLOAD) else LoadState.Ready
+            }
         }
-        viewModelScope.launch { fill() }
     }
 
     fun retry() {
         if (busy) return
         lastTrouble = null
         state = if (items.isEmpty()) LoadState.Loading else LoadState.Ready
-        viewModelScope.launch { fill() }
+        viewModelScope.launch {
+            try {
+                fill()
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                state = if (items.isEmpty()) LoadState.Failed(Trouble.PAYLOAD) else LoadState.Ready
+            }
+        }
     }
 
-    /** Called by the feed when the finger gets near the end. Never blocks the UI thread. */
+    /** Called when the finger gets near the end. Never blocks the UI thread. */
     fun loadMore() {
         if (busy) return
         if (pool.isNotEmpty()) {
@@ -112,21 +132,30 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             if (state is LoadState.Exhausted) state = LoadState.Ready
             return
         }
-        viewModelScope.launch { fill() }
-    }
-
-    /** Called the moment a reel is the one on screen: it is out of the pool, and never back. */
-    fun shown(id: String) {
-        if (id.isBlank()) return
-        val wasPooled = pool.removeAll { it.id == id }
-        if (wasPooled || !seen.containsKey(id)) {
-            seen[id] = System.currentTimeMillis() / 1000L
-            trimSeen()
-            save()
+        viewModelScope.launch {
+            try {
+                fill()
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (items.isNotEmpty()) state = LoadState.Ready
+            }
         }
     }
 
-    // ---- filling ---------------------------------------------------------------------------
+    /** A reel that reaches the screen is spent: out of the pool, into the record, never back. */
+    fun shown(id: String) {
+        if (id.isBlank()) return
+        try {
+            pool.removeAll { it.id == id }
+            seen[id] = System.currentTimeMillis() / 1000L
+            trimSeen()
+            save()
+        } catch (t: Throwable) {
+            // recording what was shown must never be able to stop the feed
+        }
+    }
+
+    // ---- filling -----------------------------------------------------------------------------
 
     private suspend fun fill() {
         if (busy) return
@@ -134,8 +163,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         filling = true
         try {
             if (items.isEmpty() && pool.isEmpty()) {
-                // The very first launch: one page, one and a half seconds, so a cold start with an
-                // empty pool still puts a video up fast. Everything after this fills behind him.
+                // The first launch: one page, one and a half seconds, then keep filling behind him.
                 withTimeoutOrNull(FIRST_BUDGET) { collect(2) }
                 if (pool.isNotEmpty()) {
                     appendFromPool(QUEUE_START)
@@ -154,9 +182,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                     appendFromPool(if (items.isEmpty()) QUEUE_START else QUEUE_STEP)
                     state = LoadState.Ready
                 }
-                items.isEmpty() -> {
-                    state = lastTrouble?.let { LoadState.Failed(it) } ?: LoadState.Empty
-                }
+                items.isEmpty() -> state = lastTrouble?.let { LoadState.Failed(it) } ?: LoadState.Empty
                 else -> state = LoadState.Exhausted
             }
             save()
@@ -166,11 +192,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * One sweep: a bounded number of calls, two at a time, appending every id that is new. The
-     * Arabic regions come first; the wider list is only reached when they have gone dry, and the
-     * hashtag search is tried between them while it still answers.
-     */
+    /** One sweep: a bounded number of calls, two at a time, appending every id that is new. */
     private suspend fun collect(maxCalls: Int): Int {
         var added = 0
         var calls = 0
@@ -201,8 +223,6 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                     for (reel in page.reels) if (offer(reel)) fresh += 1
                 } else {
                     if (pick.tag != null) {
-                        // The hashtag endpoint is the one Cloudflare refuses. One refusal is enough
-                        // for this session: the listing does not refuse, and it is what fills the pool.
                         if (trouble == Trouble.CHALLENGE) searchBlocked = true
                     } else {
                         strike(pick.key())
@@ -232,7 +252,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     private fun offer(reel: Reel): Boolean {
         if (reel.id.isBlank()) return false
         if (seen.containsKey(reel.id)) return false
-        if (pool.size >= POOL_CAP) return false
+        if (pool.size >= Pool.POOL_CAP) return false
         for (r in pool) if (r.id == reel.id) return false
         for (r in items) if (r.id == reel.id) return false
         pool.add(reel)
@@ -243,8 +263,17 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         fun key(): String = (region ?: tag ?: "?") + "|" + cursor
     }
 
+    /**
+     * The hashtag search goes first and keeps every other slot, because it is the one that puts an
+     * Arabic reel on screen in about a second on a phone that can reach it - it is what the build
+     * he was using showed him. The listing fills the gaps and is the only source that answers when
+     * the search is refused. Alternating means the first frame is never waiting on a listing call,
+     * which measures about six seconds.
+     */
     private fun nextPick(): Pick {
-        if (!searchBlocked && rotation % 4 == 3) {
+        val wantSearch = !searchBlocked && pickIndex % 2 == 0
+        pickIndex += 1
+        if (wantSearch) {
             val hashtag = TikApi.TAGS[tagIndex % TikApi.TAGS.size]
             tagIndex += 1
             if (tagIndex >= TikApi.TAGS.size) searchBlocked = true
@@ -275,8 +304,16 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         items = items + batch
     }
 
+    private fun take(n: Int): List<Reel> {
+        if (pool.isEmpty()) return emptyList()
+        val count = if (n < pool.size) n else pool.size
+        val out = ArrayList<Reel>(count)
+        for (i in 0 until count) out.add(pool.removeAt(0))
+        return out
+    }
+
     private fun trimSeen() {
-        while (seen.size > SEEN_CAP) {
+        while (seen.size > Pool.SEEN_CAP) {
             val it = seen.keys.iterator()
             if (!it.hasNext()) return
             it.next()
@@ -284,93 +321,42 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- the pool on disk ------------------------------------------------------------------
+    // ---- the pool on disk --------------------------------------------------------------------
 
     private fun file(): File = File(getApplication<Application>().filesDir, POOL_FILE)
 
-    private fun restore() {
-        try {
-            val f = file()
-            if (!f.exists()) return
-            val text = f.readText().trim()
-            if (text.isEmpty()) return
-            if (text.startsWith("[")) {
-                // The pool as it was before the shown-history existed: every reel in it is unshown.
-                val arr = JSONArray(text)
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val reel = reelFromJson(o) ?: continue
-                    if (pool.none { it.id == reel.id }) pool.add(reel)
-                }
-                return
-            }
-            val root = JSONObject(text)
-            val storedSeen = root.optJSONObject("seen")
-            if (storedSeen != null) {
-                val keys = storedSeen.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    seen[key] = storedSeen.optLong(key)
-                }
-                trimSeen()
-            }
-            val arr = root.optJSONArray("pool")
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val reel = reelFromJson(o) ?: continue
-                    if (seen.containsKey(reel.id)) continue
-                    if (pool.any { it.id == reel.id }) continue
-                    pool.add(reel)
-                }
-            }
-            rotation = root.optInt("rotation", 0)
-            wide = root.optBoolean("wide", false)
-            val storedStrikes = root.optJSONObject("strikes")
-            if (storedStrikes != null) {
-                val keys = storedStrikes.keys()
-                while (keys.hasNext()) {
-                    val key = keys.next()
-                    strikes[key] = storedStrikes.optInt(key)
-                }
-            }
-        } catch (e: Exception) {
-            // an unreadable pool is a normal cold start, not a failure
+    private fun adopt(snapshot: Pool.Snapshot) {
+        for (reel in snapshot.pool) {
+            if (reel.id.isBlank()) continue
+            if (snapshot.seen.containsKey(reel.id)) continue
+            if (pool.any { it.id == reel.id }) continue
+            pool.add(reel)
         }
+        seen.putAll(snapshot.seen)
+        strikes.putAll(snapshot.strikes)
+        rotation = snapshot.rotation
+        wide = snapshot.wide
+        trimSeen()
     }
 
     private fun save() {
-        val text = try {
-            val root = JSONObject()
-            root.put("v", 2)
-            val arr = JSONArray()
-            for (r in pool) arr.put(reelToJson(r))
-            root.put("pool", arr)
-            val storedSeen = JSONObject()
-            for ((id, at) in seen) storedSeen.put(id, at)
-            root.put("seen", storedSeen)
-            root.put("rotation", rotation)
-            root.put("wide", wide)
-            val storedStrikes = JSONObject()
-            for ((key, count) in strikes) storedStrikes.put(key, count)
-            root.put("strikes", storedStrikes)
-            root.toString()
-        } catch (e: Exception) {
+        val snapshot = try {
+            Pool.Snapshot(
+                pool = ArrayList(pool),
+                seen = LinkedHashMap(seen),
+                strikes = HashMap(strikes),
+                rotation = rotation,
+                wide = wide,
+            )
+        } catch (t: Throwable) {
             return
         }
         val target = file()
         viewModelScope.launch(Dispatchers.IO) {
-            synchronized(saveLock) {
-                try {
-                    val tmp = File(target.parentFile, POOL_FILE + ".tmp")
-                    tmp.writeText(text)
-                    if (!tmp.renameTo(target)) {
-                        target.writeText(text)
-                        tmp.delete()
-                    }
-                } catch (e: Exception) {
-                    // a cache that cannot be written is not a reason to fail the feed
-                }
+            try {
+                Pool.write(target, snapshot)
+            } catch (t: Throwable) {
+                // a cache that cannot be written is not a reason to fail the feed
             }
         }
     }
