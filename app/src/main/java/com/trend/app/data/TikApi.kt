@@ -109,6 +109,45 @@ class TikApi(private val client: OkHttpClient) {
             call(url, cursor)
         }
 
+    /**
+     * Resolves what he typed to a hashtag id. A leading # is not his problem and a name that does not
+     * exist is not an error: both come back as null or as the best match the search offers.
+     */
+    suspend fun resolveChallenge(term: String): String? = withContext(Dispatchers.IO) {
+        val clean = term.trim().trimStart('#').trim()
+        if (clean.isEmpty()) return@withContext null
+        val url = CHALLENGE_SEARCH + "?keywords=" + URLEncoder.encode(clean, "UTF-8") + "&count=10&cursor=0"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", Net.UA)
+            .header("Referer", Net.WEB)
+            .header("Accept", "application/json")
+            .build()
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val root = try {
+                    JSONObject(response.body?.string().orEmpty())
+                } catch (e: Exception) {
+                    return@withContext null
+                }
+                if (root.optInt("code") != 0) return@withContext null
+                val list = root.optJSONObject("data")?.optJSONArray("challenge_list") ?: return@withContext null
+                var best: String? = null
+                for (i in 0 until list.length()) {
+                    val o = list.optJSONObject(i) ?: continue
+                    val id = o.optString("id")
+                    if (id.isBlank()) continue
+                    if (o.optString("cha_name").trim().equals(clean, ignoreCase = true)) return@withContext id
+                    if (best == null) best = id
+                }
+                best
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** One hashtag's videos, cursor paged. The Arabic source, and the fastest of the three. */
     suspend fun challengePosts(id: String, cursor: Long, count: Int = PAGE): TikPage =
         withContext(Dispatchers.IO) {
