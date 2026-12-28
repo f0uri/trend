@@ -869,17 +869,23 @@ private fun RailCapsule(
 ) {
     val pop = remember { Animatable(1f) }
     val drop = remember { Animatable(0f) }
+    // The ripple and the pop belong to the moment he taps, not to a capsule that scrolls in
+    // already liked: without the armed flags a reel that was liked earlier replays both.
+    var popArmed by remember { mutableStateOf(false) }
+    var dropArmed by remember { mutableStateOf(false) }
     LaunchedEffect(popping) {
-        if (popping) {
+        if (popping && popArmed) {
             pop.snapTo(1.16f)
             pop.animateTo(1f, tween(180, easing = EmphasizedDecelerate))
         }
+        popArmed = true
     }
     LaunchedEffect(ripple) {
-        if (ripple) {
+        if (ripple && dropArmed) {
             drop.snapTo(0f)
             drop.animateTo(1f, tween(260, easing = EmphasizedDecelerate))
         }
+        dropArmed = true
     }
     Capsule(
         radius = 23.dp,
