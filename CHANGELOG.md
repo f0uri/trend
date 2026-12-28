@@ -1,5 +1,15 @@
 # Changelog
 
+## Search actually switches the feed
+
+- The resolve was working and the switch was not: a resolved tag left the rotation's pool in place,
+  so the sweep saw a full pool and never fetched the tag, and the screen kept the old reels.
+- A resolved search now clears the pool and the visible list, resets every cursor so the search's
+  paging starts at its first page, shows the Arabic loading state while that page arrives, and puts
+  the pager back on page one. Pages that were already in flight from the old source are discarded.
+- Clearing the search restarts the rotation from a fresh page rather than resuming the search's list.
+- The resolve result is logged once per search so a failure names itself.
+
 ## Search: type anything, the app adds the #
 
 - A glass pill at the top, opposite the wordmark, opens into one field. What he types becomes a
