@@ -615,7 +615,7 @@ private fun ReelPage(
 
 /** Author, caption, tags, and the «المزيد» capsule that opens the sheet. */
 @Composable
-private fun CaptionBlock(
+internal fun CaptionBlock(
     reel: Reel,
     note: String?,
     onMore: () -> Unit,
@@ -776,7 +776,7 @@ private fun Image2(icon: Int, size: Dp = 19.dp, tint: Color = Color.White) {
 
 /** The rail: four capsules with the count inside each, and the disc that opens the sound row. */
 @Composable
-private fun Rail(
+internal fun Rail(
     modifier: Modifier,
     lift: Float,
     reel: Reel,
@@ -910,7 +910,7 @@ private fun RailCapsule(
 }
 
 @Composable
-private fun WordmarkCapsule(modifier: Modifier = Modifier) {
+internal fun WordmarkCapsule(modifier: Modifier = Modifier) {
     Capsule(radius = 15.dp, modifier = modifier.height(30.dp)) {
         Row(
             Modifier.padding(horizontal = 12.dp),
@@ -934,7 +934,7 @@ private fun WordmarkCapsule(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SearchCapsule(modifier: Modifier = Modifier, active: String?, onOpen: () -> Unit) {
+internal fun SearchCapsule(modifier: Modifier = Modifier, active: String?, onOpen: () -> Unit) {
     Capsule(radius = 15.dp, onClick = onOpen, modifier = modifier.height(30.dp)) {
         Row(
             Modifier.padding(horizontal = 11.dp),
@@ -954,7 +954,7 @@ private fun SearchCapsule(modifier: Modifier = Modifier, active: String?, onOpen
 
 /** The playback bar: one thin capsule, floating above the gesture bar. */
 @Composable
-private fun ProgressCapsule(progress: Float, modifier: Modifier = Modifier) {
+internal fun ProgressCapsule(progress: Float, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
@@ -973,7 +973,7 @@ private fun ProgressCapsule(progress: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun PlayOverlay(modifier: Modifier = Modifier, onToggle: () -> Unit) {
+internal fun PlayOverlay(modifier: Modifier = Modifier, onToggle: () -> Unit) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Capsule(radius = 32.dp, onClick = onToggle, modifier = Modifier.size(64.dp)) {
             Image2(R.drawable.ic_play, 26.dp, Color.White)
@@ -989,7 +989,7 @@ private fun PlayOverlay(modifier: Modifier = Modifier, onToggle: () -> Unit) {
 
 /** The seek: a glass capsule with the two clocks and a track you can drag, filled from the right. */
 @Composable
-private fun SeekCapsule(
+internal fun SeekCapsule(
     position: Long,
     duration: Long,
     modifier: Modifier = Modifier,
@@ -1063,7 +1063,7 @@ private fun SeekCapsule(
 }
 
 @Composable
-private fun MuteCapsule(muted: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
+internal fun MuteCapsule(muted: Boolean, modifier: Modifier = Modifier, onToggle: () -> Unit) {
     Capsule(radius = 20.dp, onClick = onToggle, modifier = modifier.size(40.dp)) {
         Image2(if (muted) R.drawable.ic_mute else R.drawable.ic_sound, 16.dp, Color(0xE6FFFFFF))
     }
@@ -1071,7 +1071,7 @@ private fun MuteCapsule(muted: Boolean, modifier: Modifier = Modifier, onToggle:
 
 /** The search, open: one field capsule, then the tags as capsules. The video is paused behind it. */
 @Composable
-private fun SearchOverlay(
+internal fun SearchOverlay(
     query: String,
     onQuery: (String) -> Unit,
     busy: Boolean,
@@ -1218,7 +1218,7 @@ private fun SearchOverlay(
 
 /** The caption sheet: the reel in full, its tags, the sound, and only actions that exist. */
 @Composable
-private fun DetailSheet(
+internal fun DetailSheet(
     visible: Boolean,
     reel: Reel,
     tags: List<String>,
@@ -1391,7 +1391,7 @@ private fun SheetAction(
 
 /** Loading: one capsule that says what is happening, and the chrome as skeletons around it. */
 @Composable
-private fun LoadingState() {
+internal fun LoadingState() {
     val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "dots")
     val dot by pulse.animateFloat(
         initialValue = 0.25f,
@@ -1477,7 +1477,7 @@ private fun SkeletonCapsule(width: Dp, height: Dp, radius: Dp) {
 
 /** A source that is down or refusing is named, and it always offers the same way back. */
 @Composable
-private fun ErrorState(trouble: Trouble, onRetry: () -> Unit) {
+internal fun ErrorState(trouble: Trouble, onRetry: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         WashBackground()
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1515,7 +1515,7 @@ private fun ErrorState(trouble: Trouble, onRetry: () -> Unit) {
 
 /** Nothing to show: said in one line, with the tags the feed can actually start from. */
 @Composable
-private fun EmptyState(onPick: (String) -> Unit) {
+internal fun EmptyState(onPick: (String) -> Unit) {
     val tags = remember { TikApi.TAG_IDS.keys.toList().take(3) }
     Box(Modifier.fillMaxSize()) {
         WashBackground()
