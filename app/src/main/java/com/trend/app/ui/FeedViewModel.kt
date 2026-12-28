@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.trend.app.R
 import com.trend.app.data.Net
 import com.trend.app.data.Pool
 import com.trend.app.data.Reel
@@ -85,8 +86,21 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     /** A sweep is in flight, so the last page can say so instead of looking stuck. */
     var filling by mutableStateOf(false)
         private set
-    var tag by mutableStateOf(TikApi.TAGS.first())
+    var tag by mutableStateOf(TikApi.TAG_IDS.keys.first())
         private set
+
+    /** The hashtag he searched for, or null while the built-in rotation is feeding the feed. */
+    var activeTag by mutableStateOf<String?>(null)
+        private set
+
+    /** A line to say in the search bar: nothing found. */
+    var searchNote by mutableStateOf<String?>(null)
+        private set
+
+    var searching by mutableStateOf(false)
+        private set
+
+    private var activeTagId: String? = null
 
     init {
         viewModelScope.launch {
@@ -175,6 +189,55 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         } catch (t: Throwable) {
             // burying is best effort; it must never stop the feed
         }
+    }
+
+    /**
+     * What he typed becomes a hashtag: the leading # is stripped, the name is resolved once, and the
+     * feed continues from that tag's first page. A name that resolves to nothing says so and leaves
+     * the feed he was watching exactly as it was.
+     */
+    fun search(raw: String) {
+        val term = raw.trim().trimStart('#').trim()
+        if (term.isEmpty()) {
+            clearSearch()
+            return
+        }
+        if (searching) return
+        searching = true
+        searchNote = null
+        viewModelScope.launch {
+            val id = try {
+                tik.resolveChallenge(term)
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                null
+            }
+            searching = false
+            if (id == null) {
+                searchNote = getApplication<Application>().getString(R.string.search_none)
+                return@launch
+            }
+            activeTagId = id
+            activeTag = term
+            tag = term
+            tagCursor[id] = 0L
+            searchNote = null
+            try {
+                fill()
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (items.isEmpty()) state = LoadState.Failed(Trouble.PAYLOAD)
+            }
+        }
+    }
+
+    /** Back to the built-in Arabic tags; the feed he was on is not disturbed. */
+    fun clearSearch() {
+        activeTagId = null
+        activeTag = null
+        searchNote = null
+        searching = false
+        tag = TikApi.TAG_IDS.keys.first()
     }
 
     // ---- filling -----------------------------------------------------------------------------
@@ -309,6 +372,11 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
      * which is why it must never be what the first frame waits on.
      */
     private fun nextPick(): Pick {
+        val active = activeTagId
+        if (active != null) {
+            // While he is searching, the feed is that hashtag and nothing else.
+            return Pick(KIND_TAG, active, tagCursor[active] ?: 0L, activeTag)
+        }
         val wantListing = pickIndex % 4 == 3
         pickIndex += 1
         if (!wantListing) {
