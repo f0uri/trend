@@ -56,6 +56,9 @@ android {
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        // The design screens are drawn by Robolectric from the app's own composables, so the unit
+        // tests need the real resources: strings, fonts and drawables.
+        unitTests.isIncludeAndroidResources = true
     }
     packaging {
         resources {
@@ -64,11 +67,22 @@ android {
     }
 }
 
+// Every test run leaves the current design in screens/, which CI commits.
+tasks.withType<Test>().configureEach {
+    systemProperty("trend.screensDir", rootProject.file("screens").absolutePath)
+    maxHeapSize = "2g"
+}
+
 dependencies {
     // The pool reader is tested on a plain JVM: a real org.json on the test classpath, so the
     // corrupt-file and missing-file cases are exercised without an emulator.
     testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
+    // The design screens: Robolectric draws the app's composables to PNG on the JVM.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
