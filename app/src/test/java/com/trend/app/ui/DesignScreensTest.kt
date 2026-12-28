@@ -96,7 +96,9 @@ class DesignScreensTest {
                 }
             }
         }
-        shadowOf(Looper.getMainLooper()).idle()
+        // Animations settle before the picture is taken: a ripple frozen on its first frame would
+        // show a dot the phone never shows, and the loading dots would sit at their dimmest.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
 
         val metrics = activity.resources.displayMetrics
         val width = metrics.widthPixels
@@ -251,7 +253,7 @@ class DesignScreensTest {
 
     @Test
     fun empty() {
-        shoot("08_empty.jpg", "backdrop_dark.jpg") { EmptyState(onPick = {}) }
+        shoot("08_empty.jpg", "backdrop_dark.jpg") { EmptyState(onPick = {}, onRetry = {}) }
     }
 
     @Test
