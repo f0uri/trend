@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,9 +57,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -66,6 +72,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -221,6 +229,8 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     val shown = playing ?: current
 
     val uiScope = rememberCoroutineScope()
+    var searchOpen by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
     var surface by remember { mutableStateOf<TextureView?>(null) }
     var light by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
@@ -229,6 +239,14 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
     var failure by remember(shown?.id) { mutableStateOf<String?>(null) }
     var firstFrame by remember(shown?.id) { mutableStateOf(false) }
     var stallNote by remember { mutableStateOf<String?>(null) }
+
+    // A search that landed closes the field and gives the reel its sound back.
+    LaunchedEffect(vm.activeTag, vm.searching) {
+        if (!vm.searching && vm.activeTag != null) {
+            searchOpen = false
+            player.playWhenReady = true
+        }
+    }
 
     val chrome = if (light) LightChrome else DarkChrome
 
@@ -441,13 +459,43 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
                 } else if (vm.state is LoadState.Exhausted) {
                     NoticeCard(
                         chrome = chrome,
-                        text = stringResource(R.string.pool_end),
+                        text = if (vm.activeTag != null) {
+                            stringResource(R.string.tag_empty)
+                        } else {
+                            stringResource(R.string.pool_end)
+                        },
                         action = stringResource(R.string.error_retry),
                         onAction = vm::retry,
                     )
                 }
             }
         }
+
+        // The search sits at the top, opposite the wordmark, and never reaches the rail or the sheet.
+        SearchBar(
+            chrome = chrome,
+            open = searchOpen,
+            query = query,
+            busy = vm.searching,
+            note = vm.searchNote,
+            active = vm.activeTag,
+            onOpen = {
+                searchOpen = true
+                player.playWhenReady = false
+            },
+            onQuery = { query = it },
+            onSubmit = { vm.search(query) },
+            onClose = {
+                searchOpen = false
+                query = ""
+                vm.clearSearch()
+                player.playWhenReady = true
+            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 14.dp, start = 14.dp),
+        )
 
         // Fixed chrome: the wordmark and the playback edge belong to the app, not to a reel, so they
         // do not slide away with the page.
@@ -781,6 +829,167 @@ private fun EdgeProgress(chrome: Chrome, progress: Float, modifier: Modifier = M
                 .clip(RoundedCornerShape(2.dp))
                 .background(chrome.accent)
         )
+    }
+}
+
+/**
+ * The search: one glass surface, the same as the app's other pills. Collapsed it says بحث; open it
+ * takes what he types, drops a leading # if he wrote one, and hands the word to the feed. It never
+ * covers the rail or the caption sheet because it lives at the top, opposite the wordmark.
+ */
+@Composable
+private fun SearchBar(
+    chrome: Chrome,
+    open: Boolean,
+    query: String,
+    busy: Boolean,
+    note: String?,
+    active: String?,
+    onOpen: () -> Unit,
+    onQuery: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(open) {
+        if (open) {
+            try {
+                focus.requestFocus()
+            } catch (t: Throwable) {
+                // focus is a courtesy; the field still works without it
+            }
+        }
+    }
+    val shape = RoundedCornerShape(20.dp)
+
+    if (!open) {
+        Box(modifier, contentAlignment = Alignment.CenterEnd) {
+            Box(
+                Modifier
+                    .height(32.dp)
+                    .clip(shape)
+                    .background(chrome.pill)
+                    .border(0.7.dp, chrome.rim, shape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        Haptics.tap(view)
+                        Sound.click()
+                        onOpen()
+                    }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = active?.let { "#" + it } ?: stringResource(R.string.search_action),
+                    color = chrome.ink,
+                    fontSize = 11.5.sp,
+                )
+            }
+        }
+        return
+    }
+
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(chrome.pill)
+                .border(0.7.dp, chrome.rim, shape)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = query,
+                onValueChange = onQuery,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = chrome.ink,
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Right,
+                    fontFamily = PlexAr,
+                ),
+                cursorBrush = SolidColor(chrome.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    Haptics.tap(view)
+                    Sound.click()
+                    onSubmit()
+                }),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focus),
+                decorationBox = { inner ->
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.search_hint),
+                            color = chrome.sub,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Right,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    inner()
+                },
+            )
+            Spacer(Modifier.width(8.dp))
+            if (busy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    color = chrome.sub,
+                    strokeWidth = 1.4.dp,
+                )
+            } else {
+                Box(
+                    Modifier
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(chrome.accent)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            Haptics.tap(view)
+                            Sound.click()
+                            onSubmit()
+                        }
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = stringResource(R.string.search_action), color = Color.White, fontSize = 11.sp)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
+                        Haptics.tap(view)
+                        Sound.click()
+                        onClose()
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = stringResource(R.string.cd_close), color = chrome.sub, fontSize = 11.sp)
+            }
+        }
+        if (note != null) {
+            Text(
+                text = note,
+                color = chrome.sub,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 6.dp, end = 6.dp),
+            )
+        }
     }
 }
 
