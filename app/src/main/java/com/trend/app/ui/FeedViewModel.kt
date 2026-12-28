@@ -52,6 +52,11 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         private const val SWEEP_CALLS = 14
         private const val SWEEP_PARALLEL = 2
         private const val STRIKE_LIMIT = 2
+        private const val KIND_TAG = 0
+        private const val KIND_REGION = 1
+
+        /** The free tier answers roughly one request a second; two at a time, paced, stays under. */
+        private const val PACE_MS = 400L
     }
 
     private val tik = TikApi(Net.defaultClient())
@@ -66,9 +71,10 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
     private var rotation = 0
     private var wide = false
     private var busy = false
-    private var tagIndex = 0
     private var pickIndex = 0
-    private var searchBlocked = false
+    /** Where each hashtag is in its own page, so a tag is paged rather than restarted. */
+    private val tagCursor = HashMap<String, Long>()
+    private var tagRotation = 0
     private var lastTrouble: Trouble? = null
 
     var items by mutableStateOf<List<Reel>>(emptyList())
@@ -203,11 +209,10 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             val pages: List<TikPage> = coroutineScope {
                 picks.map { pick ->
                     async(Dispatchers.IO) {
-                        val hashtag = pick.tag
-                        if (hashtag != null) {
-                            tik.feed(hashtag, 0L)
+                        if (pick.kind == KIND_TAG) {
+                            tik.challengePosts(pick.id, pick.cursor)
                         } else {
-                            tik.list(pick.region.orEmpty(), pick.cursor)
+                            tik.list(pick.id, pick.cursor)
                         }
                     }
                 }.awaitAll()
@@ -221,9 +226,18 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                 val trouble = page.trouble
                 if (trouble == null) {
                     for (reel in page.reels) if (offer(reel)) fresh += 1
+                    if (pick.kind == KIND_TAG) {
+                        // Page the tag while it has more; when it runs out, start it again later.
+                        if (page.hasMore && page.cursor > pick.cursor) {
+                            tagCursor[pick.id] = page.cursor
+                        } else {
+                            tagCursor.remove(pick.id)
+                        }
+                    }
                 } else {
-                    if (pick.tag != null) {
-                        if (trouble == Trouble.CHALLENGE) searchBlocked = true
+                    if (pick.kind == KIND_TAG) {
+                        tagCursor.remove(pick.id)
+                        strikes[pick.id] = (strikes[pick.id] ?: 0) + 1
                     } else {
                         strike(pick.key())
                     }
@@ -232,6 +246,7 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             added += fresh
+            kotlinx.coroutines.delay(PACE_MS)
             if (fresh == 0) {
                 dry += 1
                 if (dry >= 2 && !wide) {
@@ -259,26 +274,28 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    private class Pick(val region: String?, val cursor: Long, val tag: String?) {
-        fun key(): String = (region ?: tag ?: "?") + "|" + cursor
+    private class Pick(val kind: Int, val id: String, val cursor: Long, val name: String?) {
+        fun key(): String = id + "|" + cursor
     }
 
     /**
-     * The hashtag search goes first and keeps every other slot, because it is the one that puts an
-     * Arabic reel on screen in about a second on a phone that can reach it - it is what the build
-     * he was using showed him. The listing fills the gaps and is the only source that answers when
-     * the search is refused. Alternating means the first frame is never waiting on a listing call,
-     * which measures about six seconds.
+     * Three hashtag pages to one region listing. The hashtag is the Arabic source - every title on
+     * challenge 14815474 was Arabic script, and a call answers in about two seconds - so it takes
+     * the first slot and most of the sweep. The listing is the top-up for when a tag runs dry, and
+     * it is the only source that never refuses. Measured: a listing call takes about six seconds,
+     * which is why it must never be what the first frame waits on.
      */
     private fun nextPick(): Pick {
-        val wantSearch = !searchBlocked && pickIndex % 2 == 0
+        val wantListing = pickIndex % 4 == 3
         pickIndex += 1
-        if (wantSearch) {
-            val hashtag = TikApi.TAGS[tagIndex % TikApi.TAGS.size]
-            tagIndex += 1
-            if (tagIndex >= TikApi.TAGS.size) searchBlocked = true
-            tag = hashtag
-            return Pick(null, 0L, hashtag)
+        if (!wantListing) {
+            val names = TikApi.TAG_IDS.keys.toList()
+            val name = names[tagRotation % names.size]
+            val id = TikApi.TAG_IDS[name].orEmpty()
+            val cursor = tagCursor[name] ?: 0L
+            tagRotation += 1
+            tag = name
+            if (id.isNotBlank()) return Pick(KIND_TAG, id, cursor, name)
         }
         val order = if (wide) TikApi.REGIONS_WIDE else TikApi.REGIONS
         var guard = 0
@@ -287,9 +304,9 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             val region = order[rotation % order.size]
             val cursor = if ((rotation / order.size) % 2 == 0) 0L else 20L
             rotation += 1
-            if ((strikes[region + "|" + cursor] ?: 0) < STRIKE_LIMIT) return Pick(region, cursor, null)
+            if ((strikes[region + "|" + cursor] ?: 0) < STRIKE_LIMIT) return Pick(KIND_REGION, region, cursor, null)
         }
-        return Pick(order[0], 0L, null)
+        return Pick(KIND_REGION, order[0], 0L, null)
     }
 
     private fun strike(key: String) {
