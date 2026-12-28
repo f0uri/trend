@@ -2,6 +2,11 @@ package com.trend.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.os.Looper
+import android.view.View
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,21 +20,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.trend.app.data.Reel
 import com.trend.app.data.Trouble
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -39,7 +41,7 @@ import java.io.FileOutputStream
  * The design proof.
  *
  * These tests draw the app's own composables - the same capsules, rail, caption, search, sheet and
- * states the phone runs - into PNGs, so a design change can be reviewed without a device and
+ * states the phone runs - into images, so a design change can be reviewed without a device and
  * without an emulator. They are not a rendering of the installed APK: they are the real UI code
  * drawing a fixed reel over a still frame, in RTL, at the app's own type sizes.
  *
@@ -50,9 +52,6 @@ import java.io.FileOutputStream
 @Config(sdk = [33], qualifiers = "w411dp-h891dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DesignScreensTest {
-
-    @get:Rule
-    val rule = createComposeRule()
 
     private val reel = Reel(
         id = "preview",
@@ -73,33 +72,52 @@ class DesignScreensTest {
         return BitmapFactory.decodeStream(stream)
     }
 
-    private fun save(name: String) {
-        rule.waitForIdle()
-        val bitmap = rule.onRoot().captureToImage().asAndroidBitmap()
+    /**
+     * Compose a screen, let the main looper settle, and draw the window into a JPEG. The drawing is
+     * done by hand instead of through the Compose test rule: the rule waits for an idle frame that
+     * a running animation never gives it, and a still image does not need one.
+     */
+    private fun shoot(name: String, image: String, content: @Composable BoxScope.() -> Unit) {
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        val picture = backdrop(image)
+        activity.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                TrendTheme {
+                    Box(Modifier.fillMaxSize().background(Ink)) {
+                        Image(
+                            bitmap = picture.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        content()
+                    }
+                }
+            }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val metrics = activity.resources.displayMetrics
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
+        val decor: View = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        decor.layout(0, 0, width, height)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        decor.draw(Canvas(bitmap))
         val dir = File(System.getProperty("trend.screensDir") ?: "screens")
         dir.mkdirs()
         FileOutputStream(File(dir, name)).use { out ->
             // JPEG at 90: a committed PNG per build would grow the repository by megabytes a run.
             bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
         }
-    }
-
-    /** The reel behind everything: the same still for every screen, in the app's own direction. */
-    @Composable
-    private fun Stage(image: String, content: @Composable BoxScope.() -> Unit) {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            TrendTheme {
-                Box(Modifier.fillMaxSize().background(Ink)) {
-                    Image(
-                        bitmap = backdrop(image).asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    content()
-                }
-            }
-        }
+        controller.pause().stop().destroy()
     }
 
     /** The chrome exactly as FeedScreen arranges it: rail, wordmark, search, caption, progress. */
@@ -162,100 +180,82 @@ class DesignScreensTest {
 
     @Test
     fun feedOnADarkReel() {
-        rule.setContent { Stage("backdrop_dark.jpg") { Chrome(reel) } }
-        save("01_feed_dark.jpg")
+        shoot("01_feed_dark.jpg", "backdrop_dark.jpg") { Chrome(reel) }
     }
 
     @Test
     fun feedOnABrightReel() {
-        rule.setContent { Stage("backdrop_bright.jpg") { Chrome(reel) } }
-        save("02_feed_bright.jpg")
+        shoot("02_feed_bright.jpg", "backdrop_bright.jpg") { Chrome(reel) }
     }
 
     @Test
     fun feedWithALike() {
-        rule.setContent { Stage("backdrop_dark.jpg") { Chrome(reel, liked = true) } }
-        save("03_feed_liked.jpg")
+        shoot("03_feed_liked.jpg", "backdrop_dark.jpg") { Chrome(reel, liked = true) }
     }
 
     @Test
     fun playerPaused() {
-        rule.setContent {
-            Stage("backdrop_dark.jpg") {
-                Box(Modifier.fillMaxSize().background(Color(0x73000000)))
-                PlayOverlay(
-                    modifier = Modifier.align(Alignment.Center),
-                    onToggle = {},
-                )
-                SeekCapsule(
-                    position = 12_000L,
-                    duration = 31_000L,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(start = 14.dp, end = 14.dp, bottom = 56.dp),
-                    onScrub = { _, _ -> },
-                )
-                MuteCapsule(
-                    muted = false,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 14.dp, bottom = 112.dp),
-                    onToggle = {},
-                )
-            }
+        shoot("04_player.jpg", "backdrop_dark.jpg") {
+            Box(Modifier.fillMaxSize().background(Color(0x73000000)))
+            PlayOverlay(modifier = Modifier.align(Alignment.Center), onToggle = {})
+            SeekCapsule(
+                position = 12_000L,
+                duration = 31_000L,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 56.dp),
+                onScrub = { _, _ -> },
+            )
+            MuteCapsule(
+                muted = false,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 112.dp),
+                onToggle = {},
+            )
         }
-        save("04_player.jpg")
     }
 
     @Test
     fun searchOpen() {
-        rule.setContent {
-            Stage("backdrop_dark.jpg") {
-                SearchOverlay(
-                    query = "طبخ",
-                    onQuery = {},
-                    busy = false,
-                    note = null,
-                    active = null,
-                    onSubmit = {},
-                    onPick = {},
-                    onClose = {},
-                )
-            }
+        shoot("05_search.jpg", "backdrop_dark.jpg") {
+            SearchOverlay(
+                query = "طبخ",
+                onQuery = {},
+                busy = false,
+                note = null,
+                active = null,
+                onSubmit = {},
+                onPick = {},
+                onClose = {},
+            )
         }
-        save("05_search.jpg")
     }
 
     @Test
     fun captionSheet() {
-        rule.setContent {
-            Stage("backdrop_dark.jpg") {
-                DetailSheet(
-                    visible = true,
-                    reel = reel,
-                    tags = listOf("#طبخ", "#مغربي", "#مراكش"),
-                    onClose = {},
-                )
-            }
+        shoot("06_sheet.jpg", "backdrop_dark.jpg") {
+            DetailSheet(
+                visible = true,
+                reel = reel,
+                tags = listOf("#طبخ", "#مغربي", "#مراكش"),
+                onClose = {},
+            )
         }
-        save("06_sheet.jpg")
     }
 
     @Test
     fun loading() {
-        rule.setContent { Stage("backdrop_dark.jpg") { LoadingState() } }
-        save("07_loading.jpg")
+        shoot("07_loading.jpg", "backdrop_dark.jpg") { LoadingState() }
     }
 
     @Test
     fun empty() {
-        rule.setContent { Stage("backdrop_dark.jpg") { EmptyState(onPick = {}) } }
-        save("08_empty.jpg")
+        shoot("08_empty.jpg", "backdrop_dark.jpg") { EmptyState(onPick = {}) }
     }
 
     @Test
     fun error() {
-        rule.setContent { Stage("backdrop_dark.jpg") { ErrorState(trouble = Trouble.CHALLENGE, onRetry = {}) } }
-        save("09_error.jpg")
+        shoot("09_error.jpg", "backdrop_dark.jpg") { ErrorState(trouble = Trouble.CHALLENGE, onRetry = {}) }
     }
 }
