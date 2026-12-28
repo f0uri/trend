@@ -161,6 +161,22 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * A reel that will not play is buried: out of the pool and into the history, so it is not offered
+     * again. The feed moves on instead of leaving him on a dead frame.
+     */
+    fun bury(id: String) {
+        if (id.isBlank()) return
+        try {
+            pool.removeAll { it.id == id }
+            seen[id] = System.currentTimeMillis() / 1000L
+            trimSeen()
+            save()
+        } catch (t: Throwable) {
+            // burying is best effort; it must never stop the feed
+        }
+    }
+
     // ---- filling -----------------------------------------------------------------------------
 
     private suspend fun fill() {
