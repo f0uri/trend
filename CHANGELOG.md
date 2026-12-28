@@ -1,5 +1,18 @@
 # Changelog
 
+## The Arabic source: hashtag pages, not region listings
+
+- The feed now pulls from a hashtag's own video list on tikwm (`/api/challenge/posts`), with the tag
+  ids for المغرب، مراكش، درب، كازا، مغربية and اكسبلور built in so a first launch needs no lookup.
+- Measured before it was wired: challenge 14815474 answered 20 videos with every title in Arabic
+  script, durations 45 to 139 seconds, a working play URL on each, `hasMore` true and the next page
+  at cursor 20. A call answers in about two seconds, against about six for a region listing.
+- Each tag keeps its own cursor and is paged rather than restarted; three hashtag pages to one
+  region listing, which stays as the top-up for when a tag runs dry.
+- Requests are paced at about one a second, which is what the free tier tolerates.
+- Nothing else changed: the shown-history, the dedupe, the honest end-of-pool state and the
+  search-first first frame all stand.
+
 ## Black screen on launch: fixed, and the pool can no longer reach the startup path
 
 - The build before this one opened to a black screen. Two things were wrong, and both are fixed.
