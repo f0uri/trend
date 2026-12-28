@@ -20,6 +20,14 @@ object Pool {
     const val POOL_CAP = 400
     private const val MAX_BYTES = 4L * 1024 * 1024
 
+    /**
+     * TikTok's media URLs are signed and expire. A pool written by an earlier session is a list of
+     * dead links, and showing it means the first page is a black frame with a black cover - which is
+     * exactly what he saw. Six hours is far longer than a session and far shorter than the life of a
+     * signed URL; past that the reels are dropped and the history is kept.
+     */
+    const val MAX_AGE_SECONDS = 6L * 3600L
+
     class Snapshot(
         val pool: List<Reel> = emptyList(),
         val seen: Map<String, Long> = emptyMap(),
@@ -37,7 +45,10 @@ object Pool {
                 Snapshot()
             }
             else -> {
-                val parsed = tryParse(file.readText())
+                // The file's own age is the age of every link in it. Past the window the reels are
+                // dropped and only the history survives.
+                val fresh = System.currentTimeMillis() - file.lastModified() <= MAX_AGE_SECONDS * 1000L
+                val parsed = tryParse(file.readText(), fresh)
                 if (parsed == null) {
                     // Truncated by a kill mid-write, or written by something that is not us.
                     file.delete()
@@ -56,18 +67,18 @@ object Pool {
     }
 
     /** Pure parse of a stored pool, old shape or new. Never throws; junk is an empty pool. */
-    fun parse(text: String): Snapshot = tryParse(text) ?: Snapshot()
+    fun parse(text: String): Snapshot = tryParse(text, true) ?: Snapshot()
 
-    private fun tryParse(text: String): Snapshot? {
+    private fun tryParse(text: String, fresh: Boolean): Snapshot? {
         val body = text.trim()
         if (body.isEmpty()) return Snapshot()
         return try {
             if (body.startsWith("[")) {
                 // The shape the first builds wrote: an array of reels, nothing about what was shown.
-                Snapshot(pool = reels(JSONArray(body)))
+                Snapshot(pool = if (fresh) reels(JSONArray(body)) else emptyList())
             } else {
                 val root = JSONObject(body)
-                val poolArray = root.optJSONArray("pool")
+                val poolArray = if (fresh) root.optJSONArray("pool") else null
                 Snapshot(
                     pool = if (poolArray != null) reels(poolArray) else emptyList(),
                     seen = longs(root.optJSONObject("seen")),
@@ -84,6 +95,7 @@ object Pool {
     fun encode(snapshot: Snapshot): String = try {
         val root = JSONObject()
         root.put("v", VERSION)
+        root.put("writtenAt", System.currentTimeMillis() / 1000L)
         val arr = JSONArray()
         for (r in snapshot.pool.take(POOL_CAP)) arr.put(toJson(r))
         root.put("pool", arr)
