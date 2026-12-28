@@ -36,7 +36,16 @@ object Pool {
                 file.delete()
                 Snapshot()
             }
-            else -> parse(file.readText())
+            else -> {
+                val parsed = tryParse(file.readText())
+                if (parsed == null) {
+                    // Truncated by a kill mid-write, or written by something that is not us.
+                    file.delete()
+                    Snapshot()
+                } else {
+                    parsed
+                }
+            }
         }
     } catch (t: Throwable) {
         try {
@@ -46,8 +55,10 @@ object Pool {
         Snapshot()
     }
 
-    /** Pure parse of a stored pool, old shape or new. Never throws. */
-    fun parse(text: String): Snapshot {
+    /** Pure parse of a stored pool, old shape or new. Never throws; junk is an empty pool. */
+    fun parse(text: String): Snapshot = tryParse(text) ?: Snapshot()
+
+    private fun tryParse(text: String): Snapshot? {
         val body = text.trim()
         if (body.isEmpty()) return Snapshot()
         return try {
@@ -66,7 +77,7 @@ object Pool {
                 )
             }
         } catch (t: Throwable) {
-            Snapshot()
+            null
         }
     }
 
