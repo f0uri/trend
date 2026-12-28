@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,13 +69,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -142,9 +146,9 @@ private val PressEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 /** The glass: one gradient, one hairline, one shadow, in every capsule. */
-private val GlassTop = Color(0x3DFFFFFF)
-private val GlassBottom = Color(0x10FFFFFF)
-private val GlassRim = Color(0x3DFFFFFF)
+private val GlassTop = Color(0x4DFFFFFF)
+private val GlassBottom = Color(0x14FFFFFF)
+private val GlassRim = Color(0x42FFFFFF)
 private val TagPattern = Regex("#[\\p{L}\\p{N}_]+")
 
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -407,7 +411,7 @@ fun FeedScreen(vm: FeedViewModel = viewModel()) {
         when (val s = vm.state) {
             is LoadState.Loading -> if (vm.items.isEmpty()) LoadingState()
             is LoadState.Failed -> if (vm.items.isEmpty()) ErrorState(trouble = s.trouble, onRetry = vm::retry)
-            is LoadState.Empty -> if (vm.items.isEmpty()) EmptyState(onPick = { vm.search(it) })
+            is LoadState.Empty -> if (vm.items.isEmpty()) EmptyState(onPick = { vm.search(it) }, onRetry = vm::retry)
             is LoadState.Exhausted -> {}
             is LoadState.Ready -> if (vm.items.isEmpty()) LoadingState()
         }
@@ -748,6 +752,19 @@ private fun Capsule(
             .background(Color(0x3D000000))
             .background(Brush.verticalGradient(listOf(GlassTop, GlassBottom)))
             .border(0.6.dp, GlassRim, shape)
+            // The top edge of the glass catches the light; without it the capsule reads flat.
+            .drawWithContent {
+                drawContent()
+                val stroke = 0.9.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color(0x73FFFFFF), Color(0x00FFFFFF)),
+                    ),
+                    size = size,
+                    cornerRadius = CornerRadius(radius.toPx(), radius.toPx()),
+                    style = Stroke(width = stroke),
+                )
+            }
             .then(
                 if (onClick != null) {
                     Modifier.clickable(interactionSource = interaction, indication = null) {
@@ -1256,7 +1273,7 @@ internal fun DetailSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .height(440.dp)
+                    .heightIn(min = 300.dp)
                     .clip(RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
                     .background(Brush.verticalGradient(listOf(Color(0xF21A1D24), Color(0xFA08090D))))
                     .border(0.6.dp, GlassRim, RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp))
@@ -1515,7 +1532,7 @@ internal fun ErrorState(trouble: Trouble, onRetry: () -> Unit) {
 
 /** Nothing to show: said in one line, with the tags the feed can actually start from. */
 @Composable
-internal fun EmptyState(onPick: (String) -> Unit) {
+internal fun EmptyState(onPick: (String) -> Unit, onRetry: () -> Unit) {
     val tags = remember { TikApi.TAG_IDS.keys.toList().take(3) }
     Box(Modifier.fillMaxSize()) {
         WashBackground()
@@ -1536,6 +1553,15 @@ internal fun EmptyState(onPick: (String) -> Unit) {
                 fontSize = 10.sp,
             )
             Spacer(Modifier.height(14.dp))
+            Capsule(radius = 17.dp, onClick = onRetry, modifier = Modifier.height(34.dp)) {
+                Text(
+                    text = stringResource(R.string.error_retry),
+                    color = Color.White,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
+            Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 tags.forEach { tag ->
                     Capsule(radius = 13.dp, onClick = { onPick(tag) }, modifier = Modifier.height(26.dp)) {
