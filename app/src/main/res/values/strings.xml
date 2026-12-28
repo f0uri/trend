@@ -25,4 +25,14 @@
     <string name="cd_share">مشاركة</string>
     <string name="cd_save">حفظ</string>
     <string name="cd_download">تنزيل</string>
+    <string name="more">المزيد</string>
+    <string name="paused">معلّق</string>
+    <string name="trending">هاشتاغات رائجة</string>
+    <string name="loading_title">كنجيب ليك الريلز…</string>
+    <string name="loading_note">أول مرة كتاخد شي ثانيتين</string>
+    <string name="empty_hint">جرب هاشتاغ آخر</string>
+    <string name="sound_original">الصوت الأصلي</string>
+    <string name="copy_link">نسخ الرابط</string>
+    <string name="copied">تنسخ الرابط</string>
+    <string name="saved">محفوظ</string>
 </resources>
