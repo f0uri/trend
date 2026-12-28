@@ -1,5 +1,26 @@
 # Changelog
 
+## «كبسولات»: the design he picked
+
+- The whole chrome is now separate floating glass capsules: four rail capsules with the count
+  inside each, a wordmark capsule, a search capsule that opens into a field with hashtag
+  suggestions, a caption block with its own «المزيد» capsule, and one thin capsule as the
+  playback bar. The old liquid-chrome layer is gone: no luminance sampling, no light/dark
+  chrome switch, no edge bar, no round pills.
+- The paused state is the player: a glass play button, a draggable seek capsule that fills from the
+  right, and a mute capsule. The caption and the chrome step aside while it is up, so nothing sits
+  under the seek bar.
+- «المزيد» opens the caption sheet: the full caption, its tags, the sound, and only actions that
+  exist on this app - copy link, share, download.
+- Loading and empty states are the same glass: one capsule with the Arabic line, the rail and the
+  caption as skeletons, and the tags the feed can actually start from.
+- Motion: swipe 260ms (incoming 0.96 to 1 with a 12dp rise, outgoing dimmed), the chrome
+  re-materialises in 180ms with a 4dp rise, the player in 280ms, the search in 240ms with the reel
+  paused, the sheet in 300ms with a slight overshoot, and a like in 220ms with a droplet inside the
+  capsule and a rolling count.
+- Glass carries a dark base under the white gradient, so the glyphs stay readable over a bright
+  reel without sampling the frame every 400ms.
+
 ## Search actually switches the feed
 
 - The resolve was working and the switch was not: a resolved tag left the rotation's pool in place,
