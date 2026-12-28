@@ -1,5 +1,14 @@
 # Changelog
 
+## Design screens in CI
+
+- A Robolectric test draws the app's own composables - feed, a liked feed, the player, the open
+  search, the caption sheet, loading, empty and the error state - into PNGs under `screens/`.
+- The build uploads them as an artifact and commits them, so every build leaves the current look
+  behind and a design change can be reviewed without a phone or an emulator.
+- The pieces it draws are the same functions the feed uses, made `internal` so the test can reach
+  them; nothing about the running UI changed for it.
+
 ## «كبسولات»: the design he picked
 
 - The whole chrome is now separate floating glass capsules: four rail capsules with the count
