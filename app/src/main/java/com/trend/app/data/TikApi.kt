@@ -35,6 +35,24 @@ class TikApi(private val client: OkHttpClient) {
     companion object {
         const val SEARCH = "https://www.tikwm.com/api/feed/search"
         const val LIST = "https://www.tikwm.com/api/feed/list"
+        const val CHALLENGE_POSTS = "https://www.tikwm.com/api/challenge/posts"
+        const val CHALLENGE_SEARCH = "https://www.tikwm.com/api/challenge/search"
+
+        /**
+         * Arabic hashtags and the ids they resolve to. Kept here so a first launch does not spend a
+         * call resolving a name before it can show a video. Measured 28 December 2026: challenge
+         * 14815474 answered 20 videos, every title Arabic script, durations 45 to 139 seconds, a
+         * working play URL on each, hasMore true, and the next page at cursor 20. This is the deep
+         * Arabic source; the region listing is not Arabic at all.
+         */
+        val TAG_IDS: Map<String, String> = linkedMapOf(
+            "المغرب" to "14815474",
+            "مراكش" to "12442982",
+            "درب" to "28162287",
+            "كازا" to "1594961730890758",
+            "مغربية" to "27625910",
+            "اكسبلور" to "41104849",
+        )
 
         /**
          * Curated Arabic hashtags, each one checked live before it was added. Arabic script alone is
@@ -89,6 +107,15 @@ class TikApi(private val client: OkHttpClient) {
             val url = SEARCH + "?keywords=" + URLEncoder.encode("#" + tag, "UTF-8") +
                 "&count=" + count + "&cursor=" + cursor
             call(url, cursor)
+        }
+
+    /** One hashtag's videos, cursor paged. The Arabic source, and the fastest of the three. */
+    suspend fun challengePosts(id: String, cursor: Long, count: Int = PAGE): TikPage =
+        withContext(Dispatchers.IO) {
+            call(
+                CHALLENGE_POSTS + "?challenge_id=" + id + "&count=" + count + "&cursor=" + cursor,
+                cursor,
+            )
         }
 
     /** The region listing: same JSON per video, no hashtag, and no challenge on the networks we tried. */
