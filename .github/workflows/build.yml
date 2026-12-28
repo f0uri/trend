@@ -78,6 +78,25 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk out/trend-${{ github.run_number }}.apk
           ls -la out
 
+      - name: Upload the design screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens-${{ github.run_number }}
+          path: screens
+          if-no-files-found: ignore
+
+      - name: Commit the design screens
+        if: always()
+        run: |
+          if [ -d screens ] && [ -n "$(ls -A screens 2>/dev/null)" ]; then
+            git config user.email dev@trend.app
+            git config user.name Trend
+            git add screens
+            git commit -m "design screens ${{ github.run_number }}" || true
+            git push || true
+          fi
+
       - name: Publish release
         if: success()
         uses: softprops/action-gh-release@v2
