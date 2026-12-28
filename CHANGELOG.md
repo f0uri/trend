@@ -1,5 +1,20 @@
 # Changelog
 
+## The black media area: expired links, and a failure that was never shown
+
+- The chrome rendered over a black media area. The cover was not drawn and the video produced no
+  frames, because the first reels on screen came from the pool written by an earlier session, and
+  TikTok's media links are signed and expire. A dead cover draws nothing over the app's near-black
+  ground, and a dead play URL errors before the first frame, so the whole area read as black.
+- The pool is now dropped when the file is older than six hours; the shown-history and the sweep
+  rotation survive. Six hours is far longer than a session and far shorter than a signed link lives.
+- A reel that still fails to play is buried - out of the pool, into the history, never offered again
+  - and the feed moves to the next reel instead of sitting on a dead frame.
+- The failure is said out loud on the reel it belongs to: "تعذر تشغيل هذا الفيديو".
+- The media area's ground is the app's own colour (Ink) rather than a near-black literal, so a
+  missing cover reads as the app's background and not as a void.
+- A test covers the stale file: the reels are dropped, the history is kept.
+
 ## The Arabic source: hashtag pages, not region listings
 
 - The feed now pulls from a hashtag's own video list on tikwm (`/api/challenge/posts`), with the tag
