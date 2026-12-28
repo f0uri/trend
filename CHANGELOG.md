@@ -1,5 +1,17 @@
 # Changelog
 
+## Search: type anything, the app adds the #
+
+- A glass pill at the top, opposite the wordmark, opens into one field. What he types becomes a
+  hashtag: a leading # is dropped, the name is resolved once, and the feed continues from that tag's
+  first page.
+- Typing pauses the reel; closing the field gives it back. The field sits at the top and never
+  reaches the side rail or the caption sheet.
+- The rotating Arabic tags are the default and come back when he clears the search.
+- A name the source does not know says "لم نجد هذا الهاشتاغ" in the bar and leaves the feed he was
+  watching exactly as it was. A tag with no videos says "لا توجد فيديوهات لهذا الهاشتاغ".
+- Dedupe, the shown-history and the pacing apply to search results the same way they do to the sweep.
+
 ## The black media area: expired links, and a failure that was never shown
 
 - The chrome rendered over a black media area. The cover was not drawn and the video produced no
