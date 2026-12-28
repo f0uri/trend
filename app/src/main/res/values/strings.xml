@@ -6,6 +6,7 @@
     <string name="empty_title">لا يوجد شيء بعد</string>
     <string name="pool_end">لا توجد فيديوهات جديدة الآن</string>
     <string name="pool_filling">جارٍ جلب المزيد</string>
+    <string name="play_failed">تعذر تشغيل هذا الفيديو</string>
     <string name="trouble_challenge">تيك توك يرفض الطلب الآن</string>
     <string name="trouble_dead">لا يوجد اتصال</string>
     <string name="trouble_other">المصدر لم يجب كما ينبغي</string>
