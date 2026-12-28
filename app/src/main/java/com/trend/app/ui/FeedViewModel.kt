@@ -217,11 +217,19 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
                 searchNote = getApplication<Application>().getString(R.string.search_none)
                 return@launch
             }
+            // The switch is the whole point: the rotation's reels must not survive a search, and the
+            // search's own paging starts at the first page rather than where the rotation had got to.
             activeTagId = id
             activeTag = term
             tag = term
+            tagCursor.clear()
             tagCursor[id] = 0L
             searchNote = null
+            lastTrouble = null
+            pool.clear()
+            items = emptyList()
+            state = LoadState.Loading
+            android.util.Log.i("Trend", "search \"" + term + "\" -> " + id + ", feed reset")
             try {
                 fill()
             } catch (t: Throwable) {
@@ -231,13 +239,31 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Back to the built-in Arabic tags; the feed he was on is not disturbed. */
+    /** Back to the built-in Arabic tags, starting from a fresh page rather than the search's list. */
     fun clearSearch() {
+        val wasSearching = activeTagId != null
         activeTagId = null
         activeTag = null
         searchNote = null
         searching = false
         tag = TikApi.TAG_IDS.keys.first()
+        if (!wasSearching) return
+        tagCursor.clear()
+        pool.clear()
+        items = emptyList()
+        rotation = 0
+        pickIndex = 0
+        wide = false
+        lastTrouble = null
+        state = LoadState.Loading
+        viewModelScope.launch {
+            try {
+                fill()
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (items.isEmpty()) state = LoadState.Failed(Trouble.PAYLOAD)
+            }
+        }
     }
 
     // ---- filling -----------------------------------------------------------------------------
@@ -302,6 +328,9 @@ class FeedViewModel(app: Application) : AndroidViewModel(app) {
             for (i in picks.indices) {
                 val pick = picks[i]
                 val page = pages[i]
+                // A page that answers after he has switched source is not this feed's page.
+                val active = activeTagId
+                if (active != null && !(pick.kind == KIND_TAG && pick.id == active)) continue
                 val trouble = page.trouble
                 if (trouble == null) {
                     for (reel in page.reels) if (offer(reel)) fresh += 1
